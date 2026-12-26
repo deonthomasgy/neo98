@@ -70,7 +70,21 @@ def main():
     # Windows 95's hives as its setup left them: about 4,700 keys, ActiveMovie
     # for FilterGraph, no BROWSEUI, and no Microsoft Family Logon, so the
     # import adds no LAN card (src/registry_hives.h, Network).
-    windows95 = win98_c.kernel_version(pristine) < (4, 10)
+    version = win98_c.kernel_version(pristine)
+    windows95 = version < (4, 10)
+    windows_me = version == (4, 90)
+    variant = ['95' if windows95 else '98']
+    class_count = 0
+    if windows_me:
+        # Me moved HKLM\Software\Classes out of SYSTEM.DAT. Replay exactly
+        # the class registrations Setup adds, without any user journal.
+        import setup_winme
+        import win98_folder
+        classes = import_registry.parse(win98_c.path(r'C:\WINDOWS\CLASSES.DAT', pristine))['tree']
+        class_count = len(classes)
+        journal = out / 'classes.journal'
+        journal.write_bytes(win98_folder.JOURNAL_SIGNATURE + setup_winme.class_records(classes))
+        variant = ['me', str(journal)]
     environment = neo98.tool_environment()
     checks = {}
 
@@ -99,14 +113,17 @@ def main():
     if build.returncode == 0:
         run = subprocess.run([str(binary), str(files['SYSTEM.DAT']), str(files['USER.DAT']),
                               str(inf['NETAMD.INF']), str(inf['NETCLI.INF']), str(out / 'cpp.dump'),
-                              '95' if windows95 else '98'],
+                              *variant],
                              cwd=ROOT, env=environment, capture_output=True, text=True, errors='replace')
         text = run.stdout + run.stderr
         (out / 'run.log').write_text(text)
         check('runner passes', run.returncode == 0 and 'Registry hives PASS' in text)
         check('original FilterGraph class is reachable through predefined aliases',
               'registry aliases image: PASS' in text and 'registry aliases hives: PASS' in text)
-        check('Explorer desktop COM class resolves to BROWSEUI through HKCR without journal repairs'
+        if windows_me:
+            check('Me shares the installed network client between dial-up and Ethernet',
+                  'Me dial-up and Ethernet bindings: PASS' in text)
+        check('Explorer desktop COM class resolves to BROWSEUI through HKCR without user settings'
               + (' (Windows 95: absent)' if windows95 else ''),
               'Explorer desktop class image: PASS' in text and 'Explorer desktop class hives: PASS' in text)
     import re
@@ -138,8 +155,13 @@ def main():
     check('the display adapter is the port\'s', display.get('devicedesc') == hardware['DisplayName']
           and display.get('mfg') == hardware['Maker'] and display.get('driver', '').lower() == 'display\\0000'
           and devices['system\\currentcontrolset\\services\\class\\display\\0000'].get('driverdesc') == hardware['DisplayName'])
-    check('the CD-ROM drive is the port\'s', len(drive) == 1 and drive[0].get('devicedesc') == hardware['CdName']
-          and drive[0].get('driver', '').lower() == 'cdrom\\0000' and drive[0].get('currentdriveletterassignment') == 'D')
+    # The Me retail setup can leave Enum without an SCSI branch. The
+    # importer replaces an existing device and preserves its drive letter.
+    if windows_me and not any(path.startswith('enum\\scsi\\') for path in hives['SYSTEM.DAT']['tree']):
+        check('Me without SCSI devices imports no CD-ROM instance', not drive)
+    else:
+        check('the CD-ROM drive is the port\'s', len(drive) == 1 and drive[0].get('devicedesc') == hardware['CdName']
+              and drive[0].get('driver', '').lower() == 'cdrom\\0000' and drive[0].get('currentdriveletterassignment') == 'D')
     sound = devices.get(hardware['SoundNode'].lower(), {})
     monitor = devices.get(hardware['MonitorNode'].lower(), {})
     card = devices.get('enum\\root\\net\\0001', {})
@@ -183,10 +205,10 @@ def main():
     same = (out / 'cpp.dump').is_file() and \
         hashlib.sha256((out / 'cpp.dump').read_bytes()).digest() == hashlib.sha256((out / 'python.dump').read_bytes()).digest()
     check('C++ decoder equals the Python decoder over both whole hives', same)
-    check('the whole hives are large', counts['SYSTEM.DAT'][0] > (4000 if windows95 else 15000)
+    check('the whole hives are large', counts['SYSTEM.DAT'][0] + class_count > (4000 if windows95 else 15000)
           and counts['USER.DAT'][0] > (150 if windows95 else 300))
 
-    for name in (*([] if "--keep" in sys.argv else ["cpp.dump", "python.dump"]), "import", 'generated', 'test-registry-hives', 'test-registry-hives.dSYM'):
+    for name in (*([] if "--keep" in sys.argv else ["cpp.dump", "python.dump"]), "import", "classes.journal", 'generated', 'test-registry-hives', 'test-registry-hives.dSYM'):
         target = out / name
         if target.is_dir():
             shutil.rmtree(target, ignore_errors=True)

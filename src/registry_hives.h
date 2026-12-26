@@ -622,7 +622,7 @@ class Import
         // primary goes with it (tools/network_setup.py, removals). Without
         // that setup the hives keep their own primary logon, mark and
         // PrimaryProvider together.
-        if (network)
+        if (network && trees[0].Find(Text("Enum\\Network\\FAMILY\\0000")) != None)
             Remove(0, Text("System\\CurrentControlSet\\Services\\Class\\NetClient\\0000\\Ndi\\Default"));
         HardwareRemovals();
         if (arena.failed || keys.failed || values.failed || made.failed || groups.failed || group_values.failed ||
@@ -861,22 +861,17 @@ class Import
         if (!netamd.Parse(input.netamd, input.netamd_size, builder) ||
             !netcli.Parse(input.netcli, input.netcli_size, builder))
             return false;
-        const Str *description = netamd.String(Text("*pnp828c.devicedesc"));
-        const Str *microsoft = netamd.String(Text("v_ms")), *amd = netamd.String(Text("v_amd"));
-        const Str *client_description = netcli.String(Text("vredir.devicedesc"));
-        const Str *client_microsoft = netcli.String(Text("v_ms"));
         const U dial_up = system.Find(Text("Enum\\Root\\Net\\0000"));
-        const U family_class = system.Find(Text("System\\CurrentControlSet\\Services\\Class\\NetClient\\0000"));
-        const U family = system.Find(Text("Enum\\Network\\FAMILY\\0000"));
-        if (!description || !microsoft || !amd || !client_description || !client_microsoft || dial_up == None ||
-            family_class == None || family == None)
+        if (dial_up == None || netamd.Find(Text("pcipcnet.ndi")) == None ||
+            system.Find(Text("System\\CurrentControlSet\\Services\\Class\\NetTrans\\0000")) == None ||
+            system.Find(Text("Enum\\Root\\Net\\0001")) != None ||
+            system.Find(Text("System\\CurrentControlSet\\Services\\Class\\Net\\0001")) != None ||
+            system.Find(Text("System\\CurrentControlSet\\Services\\Class\\NetTrans\\0001")) != None ||
+            system.Find(Text("Enum\\Network\\MSTCP\\0001")) != None)
             return false;
         const Tree::Value *config = system.ValueOf(dial_up, Text("ConfigFlags"));
         const Tree::Value *capabilities = system.ValueOf(dial_up, Text("Capabilities"));
-        const Tree::Value *driver_date = system.ValueOf(family_class, Text("DriverDate"));
-        const Tree::Value *family_config = system.ValueOf(family, Text("ConfigFlags"));
-        if (!config || !capabilities || !driver_date || !family_config)
-            return false;
+        if (!config || !capabilities) return false;
 
         // The card, NETAMD.INF model *pnp828c (PCIpcnet.ndi).
         const Str card = builder.Join(Text(Class), Text("\\Net\\0001"));
@@ -918,6 +913,81 @@ class Import
               "System\\CurrentControlSet\\Services\\Class\\NetTrans\\0001");
         static const Rename renamed[] = {{"Driver", "NetTrans\\0001"}, {"MasterCopy", "Enum\\Network\\MSTCP\\0001"}};
         Clone("Enum\\Network\\MSTCP\\0000", "Enum\\Network\\MSTCP\\0001", renamed, 2);
+
+        if (system.Find(Text("Enum\\Network\\FAMILY\\0000")) != None)
+        {
+            if (!FamilyClients(netcli)) return false;
+        }
+        else
+        {
+            // Me already installed Client for Microsoft Networks on dial-up.
+            // Give Ethernet its own binding to that same driver and master.
+            // Neither the primary logon nor the dial-up bindings change.
+            const U version = system.Find(Text("Software\\Microsoft\\Windows\\CurrentVersion"));
+            const auto *number = version == None ? nullptr : system.ValueOf(version, Text("VersionNumber"));
+            const U source = system.Find(Text("Enum\\Network\\VREDIR\\0000"));
+            const auto *driver = source == None ? nullptr : system.ValueOf(source, Text("Driver"));
+            const U bindings = system.Find(Text("Enum\\Network\\MSTCP\\0000\\Bindings"));
+            if (!number || number->size < 5 || memcmp(number->data, "4.90.", 5) ||
+                !driver || !SameFolded(TrimNul({(const char *)driver->data, driver->size}), Text("NetClient\\0000")) ||
+                system.Find(Text("System\\CurrentControlSet\\Services\\Class\\NetClient\\0000")) == None ||
+                system.Find(Text("Enum\\Network\\VREDIR\\0001")) != None || bindings == None ||
+                !system.ValueOf(bindings, Text("VREDIR\\0000")))
+                return false;
+            Clone("Enum\\Network\\VREDIR\\0000", "Enum\\Network\\VREDIR\\0001");
+            const U lan = GroupOf(0, Text("Enum\\Network\\MSTCP\\0001\\Bindings"), false);
+            if (lan == None) return false;
+            groups[lan].first = groups[lan].last = None;
+            PutText(0, Text("Enum\\Network\\MSTCP\\0001\\Bindings"), "VREDIR\\0001", Str{});
+        }
+
+        // Mark the Internet Connection Wizard as complete.
+        Put(1, Text(".DEFAULT\\Software\\Microsoft\\Internet Connection Wizard"), Text("Completed"), 3,
+            {"\x01\x00\x00\x00", 4});
+        // IE's per-user defaults, from the AdvancedOptions the machine half
+        // declares; in the order of the lowered key paths.
+        const U options = system.Find(Text("Software\\Microsoft\\Internet Explorer\\AdvancedOptions"));
+        if (options != None)
+        {
+            Vec<U> order;
+            Vec<Str> lowered;
+            for (U i = options + 1; i < system.keys.count && system.Below(i, options); ++i)
+            {
+                order.Push(i);
+                lowered.Push(builder.Lowered(system.Path(i, builder)));
+            }
+            if (order.failed || lowered.failed)
+                return false;
+            for (U i = 1; i < order.count; ++i)
+                for (U k = i; k && Compare(lowered[k], lowered[k - 1]) < 0; --k)
+                {
+                    const U key = order[k];
+                    order[k] = order[k - 1];
+                    order[k - 1] = key;
+                    const Str text = lowered[k];
+                    lowered[k] = lowered[k - 1];
+                    lowered[k - 1] = text;
+                }
+            for (U i = 0; i < order.count; ++i)
+                Option(system, user, order[i]);
+        }
+        return true;
+    }
+    // Windows 98 with Microsoft Family Logon needs a second client driver.
+    bool FamilyClients(const Inf &netcli)
+    {
+        const Tree &system = trees[0];
+        static const char Class[] = "System\\CurrentControlSet\\Services\\Class";
+        const Str *client_description = netcli.String(Text("vredir.devicedesc"));
+        const Str *client_microsoft = netcli.String(Text("v_ms"));
+        const U family_class = system.Find(Text("System\\CurrentControlSet\\Services\\Class\\NetClient\\0000"));
+        const U family = system.Find(Text("Enum\\Network\\FAMILY\\0000"));
+        if (!client_description || !client_microsoft || family_class == None || family == None)
+            return false;
+        const Tree::Value *driver_date = system.ValueOf(family_class, Text("DriverDate"));
+        const Tree::Value *family_config = system.ValueOf(family, Text("ConfigFlags"));
+        if (!driver_date || !family_config)
+            return false;
 
         // Client for Microsoft Networks, NETCLI.INF model VREDIR.
         const Str client = builder.Join(Text(Class), Text("\\NetClient\\0001"));
@@ -994,37 +1064,6 @@ class Import
         PutText(0, Text("Enum\\Network\\MSTCP\\0001\\Bindings"), "VREDIR\\0001", Str{});
         // Windows Logon as the primary network logon.
         PutText(0, Text("Network\\Logon"), "PrimaryProvider", Str{});
-
-        // Mark the Internet Connection Wizard as complete.
-        Put(1, Text(".DEFAULT\\Software\\Microsoft\\Internet Connection Wizard"), Text("Completed"), 3,
-            {"\x01\x00\x00\x00", 4});
-        // IE's per-user defaults, from the AdvancedOptions the machine half
-        // declares; in the order of the lowered key paths.
-        const U options = system.Find(Text("Software\\Microsoft\\Internet Explorer\\AdvancedOptions"));
-        if (options != None)
-        {
-            Vec<U> order;
-            Vec<Str> lowered;
-            for (U i = options + 1; i < system.keys.count && system.Below(i, options); ++i)
-            {
-                order.Push(i);
-                lowered.Push(builder.Lowered(system.Path(i, builder)));
-            }
-            if (order.failed || lowered.failed)
-                return false;
-            for (U i = 1; i < order.count; ++i)
-                for (U k = i; k && Compare(lowered[k], lowered[k - 1]) < 0; --k)
-                {
-                    const U key = order[k];
-                    order[k] = order[k - 1];
-                    order[k - 1] = key;
-                    const Str text = lowered[k];
-                    lowered[k] = lowered[k - 1];
-                    lowered[k - 1] = text;
-                }
-            for (U i = 0; i < order.count; ++i)
-                Option(system, user, order[i]);
-        }
         return true;
     }
     static int Compare(Str a, Str b)

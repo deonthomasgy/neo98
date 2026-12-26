@@ -222,7 +222,11 @@ static bool dump(FILE *out, const char *label, const std::vector<unsigned char> 
 
 int main(int argc, char **argv)
 {
-    if (argc != 7) { fprintf(stderr, "usage: test-registry-hives SYSTEM.DAT USER.DAT NETAMD.INF NETCLI.INF DUMP 95|98\n"); return 2; }
+    const bool me = argc == 8 && !strcmp(argv[6], "me");
+    if (argc != 7 && !me) {
+        fprintf(stderr, "usage: test-registry-hives SYSTEM.DAT USER.DAT NETAMD.INF NETCLI.INF DUMP 95|98|me [CLASS-JOURNAL]\n");
+        return 2;
+    }
     // A Windows 95 drive set up without Microsoft Family Logon gets no LAN
     // card from the import (src/registry_hives.h, Network).
     windows95 = !strcmp(argv[6], "95");
@@ -244,6 +248,31 @@ int main(int argc, char **argv)
         okay = image.start.source == 1 && decoded.start.source == 2 && !image.import_error && !decoded.import_error &&
                decoded.start.network == !windows95 && image.start.keys == decoded.start.keys &&
                image.start.values == decoded.start.values;
+        if (me)
+        {
+            // Windows Me Setup imports CLASSES.DAT separately (setup_winme.class_records).
+            MemoryJournal journal;
+            journal.bytes = load(argv[7]);
+            Registry::Attach(&journal);
+            okay = !Registry::Restore(image) && !Registry::Restore(decoded) && okay;
+            Registry::Attach(nullptr);
+            auto has = [&](const char *path, const char *name, const char *expected) {
+                unsigned key;
+                bool created;
+                const Registry::Value *v = nullptr;
+                return !decoded.Open(decoded.roots[2], path, false, key, created) &&
+                       !decoded.Query(key, name, v) && v->type == 1 && v->size == strlen(expected) + 1 &&
+                       !memcmp(v->data, expected, v->size);
+            };
+            const bool bound = has("Enum\\Root\\Net\\0000\\Bindings", "MSTCP\\0000", "") &&
+                               has("Enum\\Root\\Net\\0001\\Bindings", "MSTCP\\0001", "") &&
+                               has("Enum\\Network\\MSTCP\\0000\\Bindings", "VREDIR\\0000", "") &&
+                               has("Enum\\Network\\MSTCP\\0001\\Bindings", "VREDIR\\0001", "") &&
+                               has("Enum\\Network\\VREDIR\\0001", "Driver", "NetClient\\0000") &&
+                               has("Enum\\Network\\VREDIR\\0001", "MasterCopy", "Enum\\Network\\VREDIR\\0000");
+            printf("Me dial-up and Ethernet bindings: %s\n", bound ? "PASS" : "FAIL");
+            okay = bound && okay;
+        }
         okay = aliases(image, "image") && okay;
         okay = aliases(decoded, "hives") && okay;
         okay = explorer_class(image, "image") && okay;

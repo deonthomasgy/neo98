@@ -151,10 +151,30 @@ def install(inf_name, install_section, hkr):
 def additions(hive_tree, user_tree=None):
     """Keys and values to add: [(hive, path, [(name, type, payload)], source)].
 
-    The network is completed as Windows 98's setup leaves it (Microsoft
-    Family Logon, the client key NetClient\\0000); an installation without
-    them, such as a Windows 95 set up without a network, gets nothing."""
-    if 'enum\\network\\family\\0000' not in hive_tree or (CLASS + '\\NetClient\\0000').lower() not in hive_tree:
+    Windows 98 normally has Family Logon. Windows Me instead binds
+    Client for Microsoft Networks to its dial-up adapter at setup."""
+    def value(path, name):
+        if path.lower() in hive_tree:
+            for n, _, data in hive_tree[path.lower()][3]:
+                if n == name:
+                    return data.rstrip(b'\0')
+        return b''
+
+    family_installed = 'enum\\network\\family\\0000' in hive_tree
+    if not family_installed:
+        if not value('Software\\Microsoft\\Windows\\CurrentVersion', 'VersionNumber').startswith(b'4.90.'):
+            return []
+        if value('Enum\\Network\\VREDIR\\0000', 'Driver').lower() != b'netclient\\0000':
+            return []
+        source = hive_tree.get('enum\\network\\mstcp\\0000\\bindings')
+        if not source or not any(n == 'VREDIR\\0000' for n, _, _ in source[3]):
+            return []
+    if any(key.lower() not in hive_tree for key in
+           (CLASS + '\\NetClient\\0000', CLASS + '\\NetTrans\\0000', 'Enum\\Root\\Net\\0000')):
+        return []
+    if any(key.lower() in hive_tree for key in
+           (CLASS + '\\Net\\0001', CLASS + '\\NetTrans\\0001', 'Enum\\Root\\Net\\0001',
+            'Enum\\Network\\MSTCP\\0001', 'Enum\\Network\\VREDIR\\0001')):
         return []
     grouped = {}
 
@@ -217,6 +237,60 @@ def additions(hive_tree, user_tree=None):
     clone('Enum\\Network\\MSTCP\\0000', 'Enum\\Network\\MSTCP\\0001',
           {'Driver': b'NetTrans\\0001', 'MasterCopy': b'Enum\\Network\\MSTCP\\0001'})
 
+    if family_installed:
+        add_family_clients(hive_tree, grouped, put)
+    else:
+        # Share the installed driver and master copy across both bindings.
+        clone('Enum\\Network\\VREDIR\\0000', 'Enum\\Network\\VREDIR\\0001')
+        bindings = 'Enum\\Network\\MSTCP\\0001\\Bindings'
+        grouped[('SYSTEM.DAT', bindings.lower())]['values'].clear()
+        put('SYSTEM.DAT', bindings, 'VREDIR\\0001', SZ, b'', 'binding of the LAN TCP/IP')
+
+    # Mark the Internet Connection Wizard as complete.
+    put('USER.DAT', '.DEFAULT\\Software\\Microsoft\\Internet Connection Wizard', 'Completed', BINARY,
+        b'\x01\x00\x00\x00', 'CheckConnectionWizard completion flag')
+    # IE's per-user defaults. Active Setup runs IE's per-user stub at the
+    # first logon of a profile, and it leaves every Advanced option of the
+    # Internet Options sheet at the DefaultValue that
+    # HKLM\Software\Microsoft\Internet Explorer\AdvancedOptions declares.
+    # The imported.DEFAULT profile never logged on, so e.g. "Error Dlg
+    # Displayed On Every Error" was missing and SHDOCVW falls back to
+    # "yes": every page with a script error opened the script-error dialog.
+    if user_tree is not None:
+        prefix = 'software\\microsoft\\internet explorer\\advancedoptions\\'
+        for lowered, (full, name, parent, vals) in sorted(hive_tree.items()):
+            if not lowered.startswith(prefix):
+                continue
+            option = {n.lower(): (k, v) for n, k, v in vals if n}
+            if not all(n in option for n in ('regpath', 'valuename', 'defaultvalue', 'hkeyroot')):
+                continue
+            if option['hkeyroot'][1] != b'\x01\x00\x00\x80':
+                continue
+            # Bitmask options (SecureProtocols, the Recycle Bin attributes)
+            # share one value; their DefaultValue is not the whole value.
+            if 'mask' in option or b'bitmask' in option.get('type', (0, b''))[1].lower():
+                continue
+            # Only the browser's own settings; shell folders, WinInet's
+            # security switches and the Java VM keep what the hive has.
+            regpath = option['regpath'][1].rstrip(b'\0').decode('cp1252')
+            if not regpath.lower().startswith('software\\microsoft\\internet explorer'):
+                continue
+            path = '.DEFAULT\\' + regpath
+            value = option['valuename'][1].rstrip(b'\0').decode('cp1252')
+            present = user_tree.get(path.lower())
+            if present and any(n and n.lower() == value.lower() for n, _, _ in present[3]):
+                continue
+            kind, payload = option['defaultvalue']
+            checked = option.get('checkedvalue')
+            if checked and checked[0] == DWORD and kind != DWORD:
+                payload = int(payload.rstrip(b'\0') or b'0').to_bytes(4, 'little')
+                kind = DWORD
+            put('USER.DAT', path, value, kind, payload, 'IE per-user setup, AdvancedOptions\\' + full[len(prefix):])
+    return [(hive, entry['path'], [(n, k, v) for n, (k, v) in entry['values'].items()], entry['source'])
+            for (hive, _), entry in grouped.items()]
+
+
+def add_family_clients(hive_tree, grouped, put):
     # Client for Microsoft Networks, NETCLI.INF model VREDIR.
     client = CLASS + '\\NetClient\\0001'
     values, table = install('NETCLI.INF', 'VREDIR.ndi', client)
@@ -277,49 +351,6 @@ def additions(hive_tree, user_tree=None):
     # writes when no client is the primary one.
     put('SYSTEM.DAT', 'Network\\Logon', 'PrimaryProvider', SZ, b'', 'NETCPL, Primary Network Logon: Windows Logon')
 
-    # Mark the Internet Connection Wizard as complete.
-    put('USER.DAT', '.DEFAULT\\Software\\Microsoft\\Internet Connection Wizard', 'Completed', BINARY,
-        b'\x01\x00\x00\x00', 'CheckConnectionWizard completion flag')
-    # IE's per-user defaults. Active Setup runs IE's per-user stub at the
-    # first logon of a profile, and it leaves every Advanced option of the
-    # Internet Options sheet at the DefaultValue that
-    # HKLM\Software\Microsoft\Internet Explorer\AdvancedOptions declares.
-    # The imported.DEFAULT profile never logged on, so e.g. "Error Dlg
-    # Displayed On Every Error" was missing and SHDOCVW falls back to
-    # "yes": every page with a script error opened the script-error dialog.
-    if user_tree is not None:
-        prefix = 'software\\microsoft\\internet explorer\\advancedoptions\\'
-        for lowered, (full, name, parent, vals) in sorted(hive_tree.items()):
-            if not lowered.startswith(prefix):
-                continue
-            option = {n.lower(): (k, v) for n, k, v in vals if n}
-            if not all(n in option for n in ('regpath', 'valuename', 'defaultvalue', 'hkeyroot')):
-                continue
-            if option['hkeyroot'][1] != b'\x01\x00\x00\x80':
-                continue
-            # Bitmask options (SecureProtocols, the Recycle Bin attributes)
-            # share one value; their DefaultValue is not the whole value.
-            if 'mask' in option or b'bitmask' in option.get('type', (0, b''))[1].lower():
-                continue
-            # Only the browser's own settings; shell folders, WinInet's
-            # security switches and the Java VM keep what the hive has.
-            regpath = option['regpath'][1].rstrip(b'\0').decode('cp1252')
-            if not regpath.lower().startswith('software\\microsoft\\internet explorer'):
-                continue
-            path = '.DEFAULT\\' + regpath
-            value = option['valuename'][1].rstrip(b'\0').decode('cp1252')
-            present = user_tree.get(path.lower())
-            if present and any(n and n.lower() == value.lower() for n, _, _ in present[3]):
-                continue
-            kind, payload = option['defaultvalue']
-            checked = option.get('checkedvalue')
-            if checked and checked[0] == DWORD and kind != DWORD:
-                payload = int(payload.rstrip(b'\0') or b'0').to_bytes(4, 'little')
-                kind = DWORD
-            put('USER.DAT', path, value, kind, payload, 'IE per-user setup, AdvancedOptions\\' + full[len(prefix):])
-    return [(hive, entry['path'], [(n, k, v) for n, (k, v) in entry['values'].items()], entry['source'])
-            for (hive, _), entry in grouped.items()]
-
 
 def removals(hive_tree):
     """Keys to take away: [(hive, path, source)].
@@ -336,7 +367,7 @@ def removals(hive_tree):
     (src/registry_hives.h): Windows 95 set up without Family Logon marks
     Client for Microsoft Networks.
     """
-    if not additions(hive_tree):
+    if 'enum\\network\\family\\0000' not in hive_tree or not additions(hive_tree):
         return []
     return [('SYSTEM.DAT', CLASS + '\\NetClient\\0000\\Ndi\\Default',
              'NETCPL, Primary Network Logon: Windows Logon')]
