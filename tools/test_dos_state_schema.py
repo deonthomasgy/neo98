@@ -14,12 +14,17 @@ import build_dosbox_pure as core
 
 # The identity covers the compiler flags, and those differ per platform
 # (-fPIC on Linux). Each value changes only on a reviewed archive change.
-REVIEWED = {'darwin': '99a508310b3e', 'linux': '0cbb36dc2606'}[sys.platform]
+# GDT entry 8 in an older machine holds the locked stack, not the BIOS
+# data area. Its saved selectors cannot be used with the new host.
+REVIEWED = {'darwin': '702973ce84c7', 'linux': '1ec8987dfcdf'}[sys.platform]
 
 
 class ArchiveIdentity(unittest.TestCase):
-    def test_adc_sources_have_their_own_archive_key(self):
+    def test_reviewed_archive_key(self):
         self.assertEqual(core.state_identity(), REVIEWED)
+
+    def test_rejects_previous_dpmi_stack_layout(self):
+        self.assertNotIn(core.state_identity(), ('99a508310b3e', '0cbb36dc2606'))
 
     def test_adc_changes_reject_the_previous_archive(self):
         self.assertNotEqual(core.state_identity(), 'bc134fbd7d23')

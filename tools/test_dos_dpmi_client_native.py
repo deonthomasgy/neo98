@@ -5,7 +5,8 @@
 tools/dos_dpmi_client_fixture.asm runs in the core alone (the probe of
 tools/test_dosbox_pure_core.py), without Windows:
 
-- as a 16-bit and as a 32-bit client: every register a pattern, INT 21h
+- as a 16-bit and as a 32-bit client: the BIOS timer through selectors
+  0040h and 0043h after a real-mode call, every register a pattern, INT 21h
   AH=30h through 0300h, a far and an interrupt procedure through 0301h and
   0302h that change every register; all registers of the client have to come
   back as they were (DJGPP's __dpmi_int leaves its frame through EBP right
@@ -43,6 +44,7 @@ PASS = 42
 CALLS = ['0300h', '0301h', '0302h']
 REGISTERS = ['EAX', 'EBX', 'ECX', 'EDX', 'ESI', 'EDI', 'EBP', 'ES']
 CODES = {1: 'no DPMI host', 2: 'no memory for the host', 3: 'the switch to protected mode failed',
+         4: 'BIOS data area selector lost or timer mismatch',
          0x40: '0501h refused a block before 300', 0x41: '0502h refused a block'}
 RUNS = [('16-bit client', 'DPMICL.COM'), ('32-bit client', 'DPMICL.COM X'),
         ('the end of a client', 'ENDCHK.BAT')]

@@ -75,8 +75,9 @@ enum : Bit32u {
 enum : Bit16u {
     DpmiSelLdt = 0x28,       // GDT 5
     DpmiSelCode = 0x3b,      // GDT 7, ring 3: the host's code, 003Bh as in Windows
-    DpmiSelData16 = 0x43,    // GDT 8: the locked stack, 16-bit
+    DpmiSelBios = 0x40,      // GDT 8: BIOS data area, also accessible as 0043h
     DpmiSelData32 = 0x4b,    // GDT 9: the locked stack, 32-bit
+    DpmiSelData16 = 0x53,    // GDT 10: the locked stack, 16-bit
     DpmiSelReserved = 0xaf,  // LDT 21: the host's own, as in Windows (the real-mode stack of callbacks)
     DpmiFirstClient = 16,    // the first LDT entry of a client: 0087h
     DpmiLdtEntries = 8192,
@@ -308,7 +309,7 @@ bool DpmiInit()
     mem_writeb(dpmi.host + DpmiRetf16, 0xcb);
     mem_writew(dpmi.host + DpmiRetf32, 0xcb66);
     for (Bit32u at = DpmiExcReturn; at < DpmiCodeEnd; at += 4) DpmiWriteCallback(dpmi.host + at, dpmi.cb_pm);
-    // The GDT: the LDT, the host's code and its two stack selectors.
+    // The GDT: the LDT, host code, BIOS data area and two stack selectors.
     dpmi.ready = 1; // DpmiWriteDescriptor reads the base
     {
         const PhysPt a = dpmi.host + DpmiGdt + (DpmiSelLdt & 0xfff8);
@@ -321,6 +322,8 @@ bool DpmiInit()
         mem_writeb(a + 7, (Bit8u)(base >> 24));
     }
     DpmiWriteDescriptor(DpmiSelCode, dpmi.host, 0xffff, 0xfa, 0);
+    // DOS/4GW reads the BIOS tick count at 0040:006c in protected mode.
+    DpmiWriteDescriptor(DpmiSelBios, 0x400, 0xffff, 0xf2, 0);
     DpmiWriteDescriptor(DpmiSelData16, dpmi.host, DpmiBlockBytes - 1, 0xf2, 0);
     DpmiWriteDescriptor(DpmiSelData32, dpmi.host, DpmiBlockBytes - 1, 0xf2, 0x40);
     for (unsigned i = 0; i < DpmiFirstClient; ++i) dpmi.ldt_owner[i] = 0;
@@ -373,7 +376,8 @@ void DpmiLoadCs(Bit16u sel)
 }
 void DpmiLoad(SegNames seg, Bit16u sel)
 {
-    if (cpu.pmode && sel && !(sel & 4) && sel != DpmiSelData16 && sel != DpmiSelData32 && sel != DpmiSelCode) sel = 0;
+    if (cpu.pmode && sel && !(sel & 4) && (sel & ~3u) != DpmiSelBios &&
+        sel != DpmiSelData16 && sel != DpmiSelData32 && sel != DpmiSelCode) sel = 0;
     if (CPU_SetSegGeneral(seg, sel))
     {
         // A selector the client freed meanwhile: the register is null then.

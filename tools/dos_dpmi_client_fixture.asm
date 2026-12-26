@@ -23,7 +23,7 @@
 ; finds at its start (run after "E").
 ;
 ; The exit code: 42 when everything held; 1-3 when the switch to protected
-; mode failed; 10h + 8 * call + register when a register changed (call 0:
+; mode failed; 4 for the BIOS data area; 10h + 8 * call + register when a register changed (call 0:
 ; 0300h with INT 21h AH=30h, 1: 0301h to a far procedure, 2: 0302h to an
 ; interrupt procedure; register 0-7: EAX EBX ECX EDX ESI EDI EBP ES); 30h +
 ; call when the call failed or real mode did not answer; 40h when a block of
@@ -118,6 +118,7 @@ pm_start:
     mov [data_sel], ds
     cmp byte [mode], 'E'
     je end_with_patterns
+    call bios_timer
     xor bp, bp              ; the number of the call
 .next:
     cmp bp, 3
@@ -128,6 +129,43 @@ pm_start:
 .done:
     call blocks
     mov ax, 0x4c2a
+    int 0x21
+
+; DOS/4GW reads the tick count through selector 0040h. Compare with a
+; real-mode segment alias across a tick and a trip through real mode.
+bios_timer:
+    mov bx, 0x40
+    mov ax, 2
+    int 0x31
+    jc .bad
+    mov fs, ax
+    mov ax, 0x40
+    mov es, ax
+    mov ax, 0x43
+    mov gs, ax
+    mov ax, 0x3000
+    int 0x21
+    mov ax, es
+    cmp ax, 0x40
+    jne .bad
+    mov ax, gs
+    cmp ax, 0x43
+    jne .bad
+    mov eax, [fs:0x6c]
+.tick:
+    cmp eax, [fs:0x6c]
+    je .tick
+    cli
+    mov eax, [fs:0x6c]
+    cmp eax, [es:0x6c]
+    jne .bad
+    cmp eax, [gs:0x6c]
+    jne .bad
+    sti
+    ret
+.bad:
+    sti
+    mov ax, 0x4c04
     int 0x21
 
 ; "E": a pattern in the high word of every register, then the end.
