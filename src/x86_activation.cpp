@@ -392,6 +392,30 @@ unsigned Application::ActivateInQueue(unsigned queue, unsigned hwnd, unsigned fl
     const auto previous = other ? other : environment.Read(q.active).task;
     return Win98Activation::Activate(environment, hwnd, flags, previous);
 }
+// These events wake a message wait independently of the posted messages
+// returned by User::PeekMessage. The native DOS loop reads them too.
+void Application::ProcessQueueActivation(unsigned filter, unsigned minimum, unsigned maximum)
+{
+    {
+        // The queue lost the foreground to another thread (SwitchForeground).
+        // A posted message this read takes comes first; the deactivation
+        // waits for a later read.
+        unsigned by = 0, window = 0;
+        if (!User::PostedBeforeDeactivation(ThreadId(), filter, minimum, maximum) &&
+            User::TakeQueueDeactivation(ThreadId(), by, window))
+            DeactivateQueue(by, window);
+        if (state == Failed || state == Exited) return;
+    }
+    if (const unsigned posted = User::TakeQueueActivation(ThreadId()))
+        if (User::IsWindow(posted) && User::ForegroundQueue() == ThreadId())
+            ActivateInQueue(ThreadId(), posted, 2);
+    if (User::TakeQueueLeave(ThreadId())) LeaveForeground();
+    {
+        unsigned clicked = 0; bool take_focus = false;
+        if (User::TakeQueueMouseActivation(ThreadId(), clicked, take_focus) && User::IsWindow(clicked))
+            MouseFocus(clicked, take_focus);
+    }
+}
 // The event USER posts a queue that another thread took the foreground from
 // (SwitchForeground), read in the queue's own thread: unless the queue is the
 // foreground again, its active window hears WM_NCACTIVATE(FALSE) and

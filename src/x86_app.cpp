@@ -9352,28 +9352,9 @@ unsigned Application::Api(ApiName name, const unsigned *a)
         ServeJournal();
         if (state == Failed || state == Exited) return 0;
         ProcessWinEvents(); // out-of-context WinEvents wait in the queue too (src/x86_win_event.cpp)
-        {
-            // The queue lost the foreground to another thread (SwitchForeground).
-            // A posted message this read takes comes first; the deactivation
-            // waits for a later read.
-            unsigned by = 0, window = 0;
-            if (!User::PostedBeforeDeactivation(ThreadId(), a[1], a[2], a[3]) &&
-                User::TakeQueueDeactivation(ThreadId(), by, window))
-                DeactivateQueue(by, window);
-            if (state == Failed || state == Exited) return 0;
-        }
-        if (const unsigned posted = User::TakeQueueActivation(ThreadId()))
-            if (User::IsWindow(posted) && User::ForegroundQueue() == ThreadId())
-                ActivateInQueue(ThreadId(), posted, 2);
-        if (User::TakeQueueLeave(ThreadId())) LeaveForeground();
-        {
-            unsigned clicked = 0; bool take_focus = false;
-            if (User::TakeQueueMouseActivation(ThreadId(), clicked, take_focus) && User::IsWindow(clicked))
-                MouseFocus(clicked, take_focus);
-        }
+        ProcessQueueActivation(a[1], a[2], a[3]);
+        if (state == Failed || state == Exited) return 0;
         User::NoteQueueRead(ThreadId(), Now());   // IsHungThread, USER
-        if (state == Failed || state == Exited)
-            return 0;
         WaitQueueStatus(current_thread,true,User::FilterWakeMask(a[2],a[3]));
         // PM_NOREMOVE leaves the old move in USER's queue. Refresh it from
         // consecutive motion packets before selecting a message; transitions

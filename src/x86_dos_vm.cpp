@@ -3287,6 +3287,10 @@ void Application::RunDosVmLoop()
         for (unsigned n = 0; n < 64 && state != Failed && state != Exited; ++n)
         {
             if (current_thread == InputThread() && InputPending()) DrainInput();
+            // A pending foreground change wakes block 7 until the receiving
+            // thread handles it, even when PeekMessage finds no message.
+            ProcessQueueActivation(0, 0, 0);
+            if (state == Failed || state == Exited) break;
             User::Message message = {};
             if (!User::PeekMessage(&message, 0, 0, 0, true, true)) break;
             // WINOLDAP takes its messages with GetMessage, so the

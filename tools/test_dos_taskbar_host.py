@@ -73,6 +73,7 @@ def main():
              f'14:click={places["dos click"]}', *shot(16, 'dos-back'),
              '17:click=740,500', *shot(19, 'explorer-again'), '21:menu=quit']
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy',
+               NEO98_TRACE_ACTIVATE='1',
                NEO98_HOST_INPUT=';'.join(steps), NEO98_HOST_DEADLINE='60',
                NEO98_SETTINGS_DIR=str(out / 'settings'), NEO98_LOG_DIR=str(out / 'logs'))
     for key in ('NEO98_HOST_ATTACHED', 'NEO98_HOST_MENU', 'NEO98_TRACE_CALLS_FROM', 'NEO98_TRACE_PAINT'):
@@ -88,6 +89,11 @@ def main():
         checks = {'normal exit': code == 0 and not any(s in text for s in
                   ('CRASHREPORT', 'NEO98 HOST failed', 'timed out', 'deadline reached'))}
         checks['Explorer receives Alt+F after the client click'] = 'input wait=#32768 reached' in text
+        # The foreground can move while the DOS thread still owes USER a
+        # deactivation. A pending event wakes every subsequent message wait.
+        session = re.search(r'DOSVM session process=(\d+) window=(\d+)', text)
+        checks['DOS handles its deferred deactivation'] = bool(session and re.search(
+            rf'FOREGROUND deferred process={session[1]} thread=\d+ active={session[2]} ', text))
         for name in names:
             path = out / f'{name}.ppm'
             checks[f'{name}: screenshot exists'] = path.is_file()
