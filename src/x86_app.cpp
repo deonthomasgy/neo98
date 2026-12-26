@@ -66,6 +66,7 @@ namespace X86
 {
 namespace
 {
+constexpr unsigned QsMouseMove = 0x0002;
 constexpr unsigned Gates = Application::GateBase, Callback = 0x7000fff0, Exit = 0x7000ffe0;
 struct ApiSpec
 {
@@ -5855,7 +5856,7 @@ bool Application::InputPending() const
 }
 // The packet a retrieval with this filter routes next, as an offset from the
 // head, or -1. The head goes first when it may be routed (InputPending) and
-// the filter takes it; motion is routed for every retrieval. A filtered
+// the filter takes it, including motion. A filtered
 // retrieval then looks further: USER leaves an event the filter does not take
 // where it is and takes the first later button or key event that matches,
 // against the capture and focus of this moment (User::InputPacketMatches).
@@ -5868,7 +5869,9 @@ int Application::MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum
 {
     if (!input_count) return -1;
     const auto &head = input_packets[input_head];
-    if (InputPending() && ((head.kind == 2 && !head.changed) || User::InputPacketMatches(head, hwnd, minimum, maximum)))
+    const bool motion = head.kind == 2 && !head.changed;
+    if (InputPending() && (motion ? (User::FilterWakeMask(minimum, maximum) & QsMouseMove) != 0
+                                  : User::InputPacketMatches(head, hwnd, minimum, maximum)))
         return 0;
     if (!hwnd && !minimum && !maximum) return -1;
     for (unsigned n = 0; n < input_count; ++n)
@@ -9367,22 +9370,33 @@ unsigned Application::Api(ApiName name, const unsigned *a)
         ProcessQueueActivation(a[1], a[2], a[3]);
         if (state == Failed || state == Exited) return 0;
         User::NoteQueueRead(ThreadId(), Now());   // IsHungThread, USER
-        WaitQueueStatus(current_thread,true,User::FilterWakeMask(a[2],a[3]));
+        const unsigned wake_mask = User::FilterWakeMask(a[2], a[3]);
+        WaitQueueStatus(current_thread, true, wake_mask);
+        // Routing motion can synchronously send WM_NCHITTEST and WM_SETCURSOR.
+        // Leave both real and synthetic moves pending for a retrieval that
+        // accepts them. A private-message peek during teardown must not call
+        // back into a window whose cursor state has already been released.
+        const bool take_motion = current_thread == InputThread() && (wake_mask & QsMouseMove);
         // PM_NOREMOVE leaves the old move in USER's queue. Refresh it from
         // consecutive motion packets before selecting a message; transitions
         // still wait until retrieval so capture can change on a button press.
         // A window that appeared, went or moved: the window under the
         // still pointer hears of it as if the mouse moved there (USER).
-        if (current_thread == InputThread() && User::TakePointerMoveRequest()) PointerMoveInPlace();
-        if(current_thread==InputThread()&&User::MouseMovePending()&&!User::HardwareInputUnread(process_id))
+        if (take_motion && User::TakePointerMoveRequest()) PointerMoveInPlace();
+        if (take_motion && User::MouseMovePending() && !User::HardwareInputUnread(process_id))
             for(unsigned n=0;n<256&&input_count&&state!=Failed&&state!=Exited;++n){
                 const auto &packet=input_packets[input_head];
                 if(packet.kind!=2||packet.changed)break;
                 RoutePacket(0);
             }
         User::Message message = {};
+        // Motion left in the queue must not starve a WM_PAINT-only peek.
+        auto can_paint = [&] {
+            return current_thread != InputThread() || !InputPending() ||
+                   (!take_motion && MatchingInput(a[1], a[2], a[3]) < 0);
+        };
         bool get = API_IS(name,"GetMessageA");
-        bool found = User::PeekMessage(&message, a[1], a[2], a[3], get || (a[4] & 1), current_thread != InputThread() || !InputPending());
+        bool found = User::PeekMessage(&message, a[1], a[2], a[3], get || (a[4] & 1), can_paint());
         // A filtered retrieval must search past hardware transitions that
         // produced no matching message. Stop as soon as one matches so the
         // caller can change capture/focus before the next transition routes.
@@ -9390,7 +9404,7 @@ unsigned Application::Api(ApiName name, const unsigned *a)
                        (next = MatchingInput(a[1], a[2], a[3])) >= 0;)
         {
             RoutePacket(unsigned(next));
-            found = User::PeekMessage(&message, a[1], a[2], a[3], get || (a[4] & 1), current_thread != InputThread() || !InputPending());
+            found = User::PeekMessage(&message, a[1], a[2], a[3], get || (a[4] & 1), can_paint());
         }
         if (state == Failed || state == Exited) return 0;
         // Paint requests have lower priority than posted or hardware
@@ -9401,7 +9415,7 @@ unsigned Application::Api(ApiName name, const unsigned *a)
             User::ServeControlPaints() && !found)
         {
             if (state == Failed || state == Exited) return 0;
-            found = User::PeekMessage(&message, a[1], a[2], a[3], get || (a[4] & 1), current_thread != InputThread() || !InputPending());
+            found = User::PeekMessage(&message, a[1], a[2], a[3], get || (a[4] & 1), can_paint());
         }
         if (state == Failed || state == Exited) return 0;
         // A WM_SYNCPAINT taken from the queue may be posted again.
@@ -9416,8 +9430,8 @@ unsigned Application::Api(ApiName name, const unsigned *a)
         {
             if (state == Failed || state == Exited) return 0;
             if (!get && !(a[4] & 1))
-                User::PeekMessage(&message, message.hwnd, message.message, message.message, true, current_thread != InputThread() || !InputPending());
-            found = User::PeekMessage(&message, a[1], a[2], a[3], get || (a[4] & 1), current_thread != InputThread() || !InputPending());
+                User::PeekMessage(&message, message.hwnd, message.message, message.message, true, can_paint());
+            found = User::PeekMessage(&message, a[1], a[2], a[3], get || (a[4] & 1), can_paint());
         }
         if (state == Failed || state == Exited) return 0;
         if (found)

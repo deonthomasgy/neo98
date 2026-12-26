@@ -190,6 +190,24 @@ void mainCRTStartup(void)
     reset();
     pump(500);
     report("idle", 0);
+    /* A library draining private messages for E must not call back into
+       W under the pointer. The normal pump still gets the deferred move. */
+    {
+        MSG m;
+        ShowWindow(e, SW_SHOWNA);
+        reset();
+        PeekMessageA(&m, e, WM_USER, WM_APP - 1, PM_REMOVE);
+        report("private.peek", 0);
+        pump(200);
+        report("private.resume", 0);
+        reset();
+        move(207, 180);
+        InvalidateRect(w, 0, FALSE);
+        line(PeekMessageA(&m, w, WM_PAINT, WM_PAINT, PM_NOREMOVE) ? "paint=1" : "paint=0");
+        report("paint.peek", 0);
+        pump(200);
+        report("paint.resume", 0);
+    }
     line("done=1");
     if (serial != INVALID_HANDLE_VALUE)
     {

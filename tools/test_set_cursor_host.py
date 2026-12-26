@@ -36,7 +36,7 @@ from native_app import ROOT, build_host  # noqa: E402
 import shell_fixture  # noqa: E402
 import win98_c  # noqa: E402
 
-# Windows 98 SE and Windows 95 OSR2 under QEMU, line for line.
+# Original cursor measurements from Windows 98 SE and Windows 95 OSR2 under QEMU.
 EXPECTED = [
     'moves=5,5,5',
     'same=3,3,3',
@@ -47,6 +47,12 @@ EXPECTED = [
     'elsewhere.hide=1,1,1',
     'press=2,201/202',
     'idle=0,0,0',
+    # Neo98 regression checks for filtered retrieval during window teardown.
+    'private.peek=0,0,0',
+    'private.resume=1,1,1',
+    'paint=1',
+    'paint.peek=0,0,0',
+    'paint.resume=1,1,1',
     'done=1',
 ]
 
