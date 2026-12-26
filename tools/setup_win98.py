@@ -203,7 +203,7 @@ def iso_language(record):
     return next((p["language"] for p in profiles if p["id"] == record.get("profile")), "EN")
 
 
-def answer_file(product_key):
+def answer_file(product_key, *, computer_name="NEO98"):
     # The layout and keys are Windows 98's Batch 98 format, not NT's unattend.xml.
     return dos_text(f'''
 [BatchSetup]
@@ -239,12 +239,12 @@ Locale={LANGUAGES[language]["locale"]}
 SelectedKeyboard={LANGUAGES[language]["keyboard"]}
 
 [NameAndOrg]
-Name="NEO98"
+Name="{computer_name}"
 Org=""
 Display=0
 
 [Network]
-ComputerName="NEO98"
+ComputerName="{computer_name}"
 Workgroup="WORKGROUP"
 Display=0
 
@@ -320,11 +320,16 @@ RUNDLL32.EXE USER.EXE,ExitWindows
 '''), "::/Neo98/FINISH.BAT", scratch)
 
 
+def qemu_machine_args():
+    """Hardware shared by installation and subsequent Windows Me boots."""
+    return ["-M", "pc", "-accel", "tcg", "-cpu", "pentium2", "-m", "128",
+            "-smp", "1", "-vga", "cirrus", "-nic", "none"]
+
+
 def qemu_args(iso, disk, floppy, serial, monitor):
     firmware = toolkit() / "share/qemu" if toolkit() else None
-    args = ["qemu-system-i386", *(["-L", str(firmware)] if firmware and firmware.is_dir() else []), "-M", "pc", "-accel", "tcg", "-cpu", "pentium2",
-            "-m", "128", "-smp", "1", "-vga", "cirrus", "-nic", "none",
-            "-display", "none", "-no-reboot", "-serial", f"file:{serial}",
+    args = ["qemu-system-i386", *(["-L", str(firmware)] if firmware and firmware.is_dir() else []),
+            *qemu_machine_args(), "-display", "none", "-no-reboot", "-serial", f"file:{serial}",
             "-monitor", f"unix:{monitor},server=on,wait=off",
             "-drive", f"file={disk},format=raw,if=ide,index=0",
             "-drive", f"file={iso},format=raw,media=cdrom,if=ide,index=2,readonly=on"]

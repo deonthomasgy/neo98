@@ -103,7 +103,7 @@ def extract_boot_files(iso):
 
 
 def prepare_bootstrap(iso, disk, floppy, answer, scratch, *, cache_dir=None,
-                      partition_offset=1048576):
+                      partition_offset=1048576, winme=False):
     """Stage two boots on an existing private FAT32 disk and fresh helper floppy.
 
     Caller creates NEO98 directory (stage_finish), authenticates ISO, and runs
@@ -163,18 +163,19 @@ SHELL=C:\COMMAND.COM C:\ /E:2048 /P
 @ECHO OFF
 CALL C:\NEO98\INSTALL.BAT
 '''), '::AUTOEXEC.BAT', scratch)
-    _copy(volume, _dos(r'''
+    setup_dir = 'WIN9X' if winme else 'WIN98'
+    _copy(volume, _dos(rf'''
 @ECHO OFF
-PATH=C:\;C:\NEO98;D:\WIN98
+PATH=C:\;C:\NEO98;D:\{setup_dir}
 ECHO NEO98_MSDOS_BOOT>COM1
 C:\NEO98\MSCDEX.EXE /D:OEMCD001 /L:D
 IF ERRORLEVEL 1 GOTO CDFAIL
-IF NOT EXIST D:\WIN98\SETUP.EXE GOTO CDFAIL
+IF NOT EXIST D:\{setup_dir}\SETUP.EXE GOTO CDFAIL
 ECHO NEO98_CD_OK>COM1
 REM Setup must own subsequent boots, including after its first restart.
 DEL C:\AUTOEXEC.BAT
 ECHO NEO98_SETUP_START>COM1
-D:\WIN98\SETUP.EXE C:\NEO98\MSBATCH.INF /IS /IE /IM
+D:\{setup_dir}\SETUP.EXE C:\NEO98\MSBATCH.INF /IS /IE /IM
 ECHO NEO98_SETUP_RETURNED>COM1
 GOTO END
 :CDFAIL

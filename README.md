@@ -36,6 +36,8 @@ The project is young. Plenty of programs already work, some don't yet. If you ru
 
 ## Getting started
 
+On the **NeoMe** branch, see the [experimental Windows Me installer](docs/NEOME.md) for the separate command-line setup.
+
 You need:
 
 - A Mac with Apple Silicon (M1 or newer) and macOS 13 or later, or a 64-bit x86 PC with Linux 5.11 or newer and a desktop with X11 or XWayland (tested on Ubuntu 24.04; 3D games need a Vulkan driver)

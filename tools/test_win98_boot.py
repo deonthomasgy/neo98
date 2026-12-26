@@ -68,6 +68,12 @@ class BootTests(unittest.TestCase):
                 boot._space('.')
 
     def test_staging_protocol_and_private_answer(self):
+        self.check_staging(False, b'WIN98')
+
+    def test_me_uses_dos_from_98_and_setup_from_win9x(self):
+        self.check_staging(True, b'WIN9X')
+
+    def check_staging(self, winme, setup_dir):
         # Stub only media extraction and mtools; check the actual generated files.
         copied = {}
         originals = {name: name.encode() for name in boot.BOOT_FILES + ('SYS.COM', 'RESTART.COM')}
@@ -77,13 +83,15 @@ class BootTests(unittest.TestCase):
                  patch.object(boot, '_run'), patch.object(boot, '_space'), \
                  patch.object(boot, '_copy', side_effect=lambda volume, data, dest, scratch: copied.__setitem__((str(volume), dest), data)):
                 boot.prepare_bootstrap(root / 'source.iso', root / 'disk', root / 'floppy',
-                                       b'PRIVATE ANSWER TEST', root)
+                                       b'PRIVATE ANSWER TEST', root, winme=winme)
             answer_copies = [key for key, data in copied.items() if b'PRIVATE ANSWER TEST' in data]
             self.assertEqual(answer_copies, [(str(root / 'disk') + '@@1048576', '::/Neo98/MSBATCH.INF')])
             first = copied[(str(root / 'floppy'), '::AUTOEXEC.BAT')]
             self.assertIn(b'A:\\SYS.COM A: C:\r\n', first)
             self.assertLess(first.index(b'NEO98_SYS_OK'), first.index(b'A:\\RESTART.COM'))
             second = copied[(str(root / 'disk') + '@@1048576', '::/Neo98/INSTALL.BAT')]
+            self.assertIn(b'D:\\' + setup_dir + b'\\SETUP.EXE C:\\NEO98\\MSBATCH.INF', second)
+            self.assertIn(b'IF NOT EXIST D:\\' + setup_dir + b'\\SETUP.EXE GOTO CDFAIL', second)
             self.assertIn(b'C:\\NEO98\\MSBATCH.INF /IS /IE /IM', second)
             self.assertLess(second.index(b'DEL C:\\AUTOEXEC.BAT'), second.index(b'NEO98_SETUP_START'))
             self.assertFalse(list(root.glob('boot-*')))
