@@ -665,6 +665,14 @@ void Store::RemoveObserver(void *context)
         if (w.context == context)
             w = Watcher{};
 }
+bool Store::ExternalFileCreated(const char *absolute) const
+{
+    U node;
+    if (Lookup(absolute, node) || (nodes[node].attributes & 16))
+        return false;
+    Notify(nodes[node].parent, ChangeFileName);
+    return true;
+}
 // The reported node is the directory holding the changed entry, so a watcher
 // can test its own directory and, walking parents, its subtree.
 void Store::Notify(U directory, U change) const

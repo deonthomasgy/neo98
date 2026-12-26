@@ -37,6 +37,8 @@
 #include "host_game_menu.h"
 #include "host_exe_icon.h"
 #include "host_seamless.h"
+#include "host_web.h"
+#include <cmath>
 #include "host_dock.h"
 #include "host_state.h"
 #include "host_pause_mark.h"
@@ -462,6 +464,16 @@ static HostCdImage::Image *live_images[26];
 // a letter without a drive and for a disc image. A file opened from the
 // Finder finds its guest path here (docs/BUILDING.md).
 static std::string host_roots[26];
+#ifdef __APPLE__
+bool HostWeb::PictureSaved(const char *guestPath)
+{
+    return Files::System().ExternalFileCreated(guestPath);
+}
+void HostWeb::OpenPictures()
+{
+    X86::Application::RequestOpen(Pictures);
+}
+#endif
 // Explicit drive sources also include images, which have no host folder.
 static std::string host_sources[26];
 static void ClaimHostDrives()
@@ -4540,7 +4552,7 @@ int main(int real_argc, char **real_argv)
                 remember();
                 break;
             case HostMenu::Action::Edit:
-                guest_chord(unsigned(request.value));
+                if (!HostWeb::Edit(unsigned(request.value))) guest_chord(unsigned(request.value));
                 nudge();
                 break;
             // The game shelf belongs to the phone shell (neo98_linux.cpp);
@@ -5938,6 +5950,45 @@ int main(int real_argc, char **real_argv)
                 pacing.Input();
             }
         }
+#ifdef __APPLE__
+        // Follow the real window's client area, including occlusion by
+        // other programs, the Start menu and the taskbar.
+        HostWeb::Placement browser{};
+        if (window && renderer && net.Online()) {
+            unsigned h = User::FindWindow("NeoMeWebKitWindow", nullptr);
+            browser.hwnd = h;
+            Gdi::RECT client;
+            if (h && !machine_paused && !overlay_on && !User::ExclusiveMode() && !User::ScreenModeActive() &&
+                !(User::Style(h) & 0x20000000u) && User::IsVisible(h) && User::ClientScreenRect(h,&client)) {
+                const auto layout = LayoutFor(window, renderer);
+                auto rect = [&](Gdi::RECT r) {
+                    // These are rectangle edges, not clamped pointer locations.
+                    const auto &g = layout.guest;
+                    auto x = [&](int v) {
+                        return g.x + int(std::lround(double(v - (canvas_crop ? canvas_crop_x : 0)) * g.w / layout.canvas_w));
+                    };
+                    auto y = [&](int v) {
+                        return g.y + int(std::lround(double(v - (canvas_crop ? canvas_crop_y : 0)) * g.h / layout.canvas_h));
+                    };
+                    return SDL_Rect{x(r.left), y(r.top), x(r.right)-x(r.left), y(r.bottom)-y(r.top)};
+                };
+                browser.client = rect(client);
+                browser.active = User::GetForegroundWindow() == h && !User::CaptureOperation(0);
+                Gdi::RECT parts[128];
+                const unsigned count = User::WindowVisibleRects(h, parts, 128);
+                for (unsigned i=0; i<count && i<128; ++i) {
+                    auto r = parts[i];
+                    r.left = std::max(r.left,client.left);
+                    r.top = std::max(r.top,client.top);
+                    r.right = std::min(r.right,client.right);
+                    r.bottom = std::min(r.bottom,client.bottom);
+                    if (r.left < r.right && r.top < r.bottom) browser.visible[browser.count++] = rect(r);
+                }
+            }
+        }
+        HostWeb::Present(window, browser, host_roots['C' - 'A'].c_str());
+        if (HostWeb::Pointer()) host_pointer(false);
+#endif
         SDL_Event ev;
         User::TouchPump();
         if (scroll_log.Due(SDL_GetTicks64())) scroll_log_line();
@@ -6029,7 +6080,7 @@ int main(int real_argc, char **real_argv)
                 // In the seamless view a point outside the guest's windows
                 // is the Mac's (seamless_pointer shows whose pointer it is).
                 if (overlay_on && !seamless_takes(gx, gy)) break;
-                host_pointer(!overlay_on);
+                host_pointer(!overlay_on && !HostWeb::Pointer());
                 const unsigned buttons = (ev.motion.state & SDL_BUTTON_LMASK ? 1 : 0) |
                                          (ev.motion.state & SDL_BUTTON_RMASK ? 2 : 0) |
                                          (ev.motion.state & SDL_BUTTON_MMASK ? 4 : 0);
@@ -6155,6 +6206,7 @@ int main(int real_argc, char **real_argv)
                 if (ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED && !overlay_on) focus_pause(true);
                 break;
             case SDL_MOUSEWHEEL: {
+                if (HostWeb::Pointer()) break;
                 if (overlay_on && seamless_windows) break;
                 if (mouse_hold.released || machine_paused) break;
                 // The sign already follows the Mac's natural-scroll setting.
@@ -6200,6 +6252,7 @@ int main(int real_argc, char **real_argv)
                 break;
             case SDL_KEYDOWN:
             case SDL_KEYUP: {
+                if (HostWeb::Focused() && !(ev.key.keysym.mod & KMOD_GUI)) break;
                 const unsigned usage = (unsigned)ev.key.keysym.scancode;
                 // Cmd+Shift+R reboots, Cmd+Shift+B only writes a report, and
                 // the other key equivalents of the menu bar; see host_shortcut.

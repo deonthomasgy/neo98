@@ -126,6 +126,9 @@ class Store
     // every mutation of this shared volume, including their own process's.
     bool AddObserver(void *context, Observer observer);
     void RemoveObserver(void *context);
+    // A host writer finished a new file on a mounted drive. Only notify
+    // directory watchers once the guest can resolve the new entry.
+    bool ExternalFileCreated(const char *absolute) const;
 
   private:
     friend class Session;

@@ -279,7 +279,7 @@ def host_menu_objects(flags, cache, host_media=False):
         return [], []
     from native_build import compile_objects
     objects = compile_objects(ROOT, [ROOT / 'tools/host_menu.mm', ROOT / 'tools/host_setup.mm',
-                                     ROOT / 'tools/host_seamless.mm', ROOT / 'tools/host_scroll_watch.mm',
+                                     ROOT / 'tools/host_web.mm', ROOT / 'tools/host_seamless.mm', ROOT / 'tools/host_scroll_watch.mm',
                                      ROOT / 'tools/host_dock.mm',
                                      ROOT / 'tools/host_pasteboard.mm', ROOT / 'tools/host_game_menu.mm',
                                      ROOT / 'tools/host_state_window.mm', ROOT / 'tools/host_devices/macos.mm',
@@ -287,9 +287,9 @@ def host_menu_objects(flags, cache, host_media=False):
                                      *([ROOT / 'tools/host_media/picture_macos.mm', ROOT / 'tools/host_media/capture_macos.mm']
                                        if host_media else [])],
                               [*flags, '-fobjc-arc'], neo98.tool_environment(), cache)
-    frameworks = ['-framework', 'AppKit', '-framework', 'QuartzCore', '-framework', 'UniformTypeIdentifiers', '-framework', 'CoreWLAN', '-framework', 'CoreLocation', '-framework', 'IOKit', '-framework', 'AVFoundation', '-framework', 'CoreMedia', '-framework', 'CoreVideo']
+    frameworks = ['-framework', 'WebKit', '-framework', 'ImageIO', '-framework', 'AppKit', '-framework', 'QuartzCore', '-framework', 'UniformTypeIdentifiers', '-framework', 'CoreWLAN', '-framework', 'CoreLocation', '-framework', 'IOKit', '-framework', 'AVFoundation', '-framework', 'CoreMedia', '-framework', 'CoreVideo']
     if host_media:
-        frameworks += ['-framework', 'ImageIO', '-framework', 'ScreenCaptureKit']
+        frameworks += ['-framework', 'ScreenCaptureKit']
     return objects, frameworks
 
 
