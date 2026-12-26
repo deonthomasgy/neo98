@@ -44,7 +44,7 @@ constexpr char DisplayMode[] = "32,800,600";
 // blanks: written under MODES of the driver key, where a display INF puts the
 // modes of its card and Windows 95's Settings page (DESKCP16) reads the colour
 // palettes and desktop areas it offers.
-constexpr char DisplayModes[] = "8,640,480 16,640,480 24,640,480 32,640,480 8,800,600 16,800,600 24,800,600 32,800,600 8,1024,768 16,1024,768 24,1024,768 32,1024,768 16,320,240 8,640,400 8,1152,864 16,1152,864 24,1152,864 32,1152,864 8,1280,1024 16,1280,1024 24,1280,1024 32,1280,1024";
+constexpr char DisplayModes[] = "8,640,480 16,640,480 24,640,480 32,640,480 8,800,600 16,800,600 24,800,600 32,800,600 8,1024,768 16,1024,768 24,1024,768 32,1024,768 16,320,240 8,640,400 8,1152,864 16,1152,864 24,1152,864 32,1152,864 8,1280,1024 16,1280,1024 24,1280,1024 32,1280,1024 8,1920,1080 16,1920,1080 24,1920,1080 32,1920,1080";
 // The files the page Driver names. The driver itself is part of the port;
 // these are the files of Win98 it stands in for and the folder has: the
 // frame buffer driver over the DIB engine and the virtual display devices.

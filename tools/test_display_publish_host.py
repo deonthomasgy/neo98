@@ -4,7 +4,7 @@
 of a display mode onto the host image.
 
 Builds tools/test_display_publish_host.cpp for the build machine and runs it:
-every depth (8, 16, 24, 32 bits) between twelve sizes, each result compared
+every depth (8, 16, 24, 32 bits) between thirteen sizes, each result compared
 byte for byte with the plain rule (nearest source column and row, Pixel),
 and the time of one picture of 640x480x16 on the host image.
 

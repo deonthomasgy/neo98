@@ -37,7 +37,7 @@ static void Reference(const Surface &s, unsigned char *out, int width, int heigh
 
 int main()
 {
-    static const int sizes[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1152, 864}, {1280, 1024},
+    static const int sizes[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1152, 864}, {1280, 1024}, {1920, 1080},
                                    {320, 200}, {320, 240}, {640, 400}, {1, 1}, {1470, 919}, {801, 599}, {3, 7}};
     static const int depths[] = {8, 16, 24, 32};
     // Display Properties and EnumDisplaySettings must offer the same fixed modes.
@@ -51,7 +51,7 @@ int main()
         registry += std::to_string(m.depth) + "," + std::to_string(m.width) + "," + std::to_string(m.height);
     }
     assert(registry == Neo98Hardware::DisplayModes);
-    static const int desktops[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1152, 864}, {1280, 1024}};
+    static const int desktops[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1152, 864}, {1280, 1024}, {1920, 1080}};
     for (const auto &[width, height] : desktops)
     {
         for (int depth : depths) assert(DesktopCapable(width, height, depth));
