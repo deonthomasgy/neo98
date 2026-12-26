@@ -20,6 +20,7 @@
 #include "jit_memory.h"
 #include "dos_vm.h"
 #include "dos_video_defaults.h"
+#include "dos_sound_defaults.h"
 #include "x86_state_dos_ui.h"
 #include "win98_pifmgr.h"
 #include "win98_ne_image.h"
@@ -164,6 +165,57 @@ const char *VideoDefaults(Files::Session &files, DosVm::Launch &launch, const ch
     }
     files.Close(handle);
     return option;
+}
+
+// Initialize once through the guest volume, so Setup, the desktop PIF and
+// subsequent DOS sessions all see the same devices. Never truncate a CFG
+// in place: a failed write or a file in use must leave the original intact.
+bool ShadowWarriorSound(Files::Session &files, const DosVm::Launch &launch)
+{
+    using namespace DosSoundDefaults;
+    const char *dir = launch.directory;
+    if (!*dir || !StandardCard(launch.options)) return false;
+    char path[260], temp[260];
+    const char *sep = dir[strlen(dir) - 1] == '\\' ? "" : "\\";
+    auto name = [&](char (&out)[260], const char *leaf) {
+        const int n = snprintf(out, sizeof out, "%s%s%s", dir, sep, leaf);
+        return n > 0 && (unsigned)n < sizeof out;
+    };
+    unsigned node, handle, status, size = 0, done;
+    if (!name(path, "SW.GRP") || files.store.Lookup(path, node) ||
+        !name(path, "SW.RTS") || files.store.Lookup(path, node) ||
+        !name(path, "SW.CFG") || !name(temp, "SWNEO.TMP")) return false;
+    const unsigned error = files.Open(path, 1, 1, 3, 0x80, handle, status);
+    if (error && error != 2) return false;
+    char *cfg = nullptr;
+    if (!error)
+    {
+        if (!files.Size(handle, size) && size && size <= 0xffdd)
+        {
+            cfg = new char[size + 3];
+            if (files.Read(handle, cfg, size, done) || done != size || !Configure(cfg, size))
+            {
+                delete[] cfg;
+                cfg = nullptr;
+            }
+        }
+        files.Close(handle);
+        if (!cfg) return false;
+    }
+    if (files.Open(temp, 2, 0, 1, 0x20, handle, status)) { delete[] cfg; return false; }
+    auto write = [&](const char *s) {
+        const unsigned bytes = (unsigned)strlen(s);
+        return !files.Write(handle, s, bytes, done) && done == bytes;
+    };
+    const bool written = cfg ? write(cfg) :
+        write(Setup) && write("[Screen Setup]\r\nScreenMode = 2\r\nScreenWidth = 320\r\nScreenHeight = 200\r\n[Sound Setup]\r\n") &&
+        write(DosSoundDefaults::Sound) && write(Ports) && write(Bindings) &&
+        write("[Comm Setup]\r\nRTSName = \"SW.RTS\"\r\nRTSPath = \".\\\"\r\n[Options]\r\nFxOn = 1\r\nMusicOn = 1\r\nPlayCD = 0\r\n");
+    delete[] cfg;
+    const unsigned closed = files.Close(handle);
+    if (written && !closed && !files.store.Rename(temp, path, !error)) return true;
+    files.store.Remove(temp, false);
+    return false;
 }
 
 // Whether a name is a plain 8.3 name DOS takes as it is.
@@ -689,6 +741,8 @@ bool Application::StartDosVm(const unsigned char *font, unsigned font_length, co
     if (!DosVmPath(directory, dos_directory)) Directory(dos_program, dos_directory);
     Directory(dos_program, program_directory);
     snprintf(d.launch.directory, sizeof d.launch.directory, "%s", dos_directory);
+    if (!parameters[0] && SameText(Leaf(dos_program), "SW.EXE") && ShadowWarriorSound(files, d.launch) && log)
+        log("DOSVM sound default SW.EXE Sound Blaster 16 A220 I5 D1 H5");
     if (const char *option = VideoDefaults(files, d.launch, Leaf(dos_program)); option && log)
     {
         char text[128];
