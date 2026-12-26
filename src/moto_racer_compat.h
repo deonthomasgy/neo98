@@ -7,8 +7,8 @@
 
 namespace MotoRacer
 {
-// Match the original game's own option and display check, independent of
-// installation directory. Other programs can also be named MOTO.EXE.
+// Both games ship as MOTO.EXE. Match each one's renderer switch and
+// display check together so unrelated executables keep their defaults.
 inline bool Matches(const char *path, const void *image, unsigned length)
 {
     const char *leaf = strrchr(path, '\\');
@@ -18,7 +18,8 @@ inline bool Matches(const char *path, const void *image, unsigned length)
     auto contains = [&](const char *text) {
         return std::search(first, last, text, text + strlen(text) + 1) != last;
     };
-    return contains("-noD3D") && contains("16 bit screen mode required !");
+    return (contains("-noD3D") && contains("16 bit screen mode required !")) ||
+           (contains("-NoD3D") && contains("16 BIT SCREEN MODE REQUIRED !"));
 }
 
 // The Direct3D renderer stalls during context creation. Default to the

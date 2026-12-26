@@ -8,7 +8,13 @@ int main()
     constexpr char path[] = "C:\\Program Files\\MotoRacer\\Moto.exe";
     constexpr char image[] = "MZ\0-noD3D\0data"; // no display check
     constexpr char game[] = "MZ\0-noD3D\0data\0" "16 bit screen mode required !";
+    constexpr char sequel[] = "MZ\0-NoD3D\0data\0" "16 BIT SCREEN MODE REQUIRED !";
+    constexpr char mixed[] = "MZ\0-noD3D\0data\0" "16 BIT SCREEN MODE REQUIRED !";
     assert(MotoRacer::Matches(path, game, sizeof game));
+    assert(MotoRacer::Matches("C:\\Games\\MotoRacer2\\moto.exe", sequel, sizeof sequel));
+    assert(!MotoRacer::Matches("moto.exe", mixed, sizeof mixed));
+    assert(!MotoRacer::Matches("moto.exe", sequel, sizeof sequel - 1));
+    assert(!MotoRacer::Matches("OTHER.EXE", sequel, sizeof sequel));
     assert(!MotoRacer::Matches(path, image, sizeof image));
     assert(!MotoRacer::Matches(path, game, sizeof game - 1));
     assert(!MotoRacer::Matches("OTHER.EXE", game, sizeof game));
