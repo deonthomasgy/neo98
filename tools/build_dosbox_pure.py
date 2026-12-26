@@ -1776,6 +1776,47 @@ INCLUDED_BY['neo98_dynrec_unwind.h'] = 'src/cpu/core_dynrec.cpp'
 EXPORTS += ['_DBP_Neo98ResumeSize', '_DBP_Neo98ResumeSave', '_DBP_Neo98ResumeLoad', '_DBP_Neo98ResumeLegacySafe']
 
 
+def patch_s3_modes(text):
+    # The 1152x864 modes inherited the 160x64 character grid of 1280x1024.
+    # INT 10h publishes the grid in the BIOS data area on every mode set.
+    for mode, kind in (('207', '8'), ('209', '15'), ('20A', '16')):
+        prefix = '{ 0x' + mode + '  ,M_LIN' + kind + '\t,1152,864,'
+        text = replace_once(text, prefix + '160,64 ', prefix + '144,54 ')
+    return text
+
+
+PATCHES['src/ints/int10_modes.cpp'] = patch_s3_modes
+
+
+def patch_unmapped_fetch(text):
+    # Only the illegal page handler denotes absent memory. PFLAG_NOCODE
+    # also covers mapped devices where the interpreter can still execute.
+    text = replace_once(text, 'class IllegalPageHandler : public PageHandler {',
+                        'void DBP_Neo98UnmappedFetch();\nclass IllegalPageHandler : public PageHandler {')
+    return replace_once(text, '\tBitu readb(PhysPt addr) {\n#if C_DEBUG', '''\tBitu readb(PhysPt addr) {
+        if (addr == (PhysPt)(SegPhys(cs) + reg_eip)) DBP_Neo98UnmappedFetch();
+#if C_DEBUG''')
+
+
+def patch_dpmi_fetch(text):
+    return replace_once(text, '#include "neo98_dpmi.inc"', '''#include "neo98_dpmi.inc"
+// DPMI clients use identity mapping. An instruction fetch from missing
+// RAM can turn the open bus byte FFh into a jump back to the same address
+// indefinitely. End this DOS box through the existing page fault path.
+void DBP_Neo98UnmappedFetch()
+{
+    if (!DBP_Neo98.active || !dpmi.current || !cpu.pmode || PAGING_Enabled()) return;
+    char what[64];
+    snprintf(what, sizeof what, "unmapped instruction fetch at %04x:%08x", (unsigned)SegValue(cs), (unsigned)reg_eip);
+    DpmiIllegal(what, 307, SegValue(cs), reg_eip);
+}
+''')
+
+
+PATCHES['src/hardware/memory.cpp'] = patch_unmapped_fetch
+PATCHES['dosbox_pure_libretro.cpp'] = chain(PATCHES['dosbox_pure_libretro.cpp'], patch_dpmi_fetch)
+
+
 def patch_callback_resume(text):
     text = replace_once(text, '#include "callback.h"\n', '#include "callback.h"\n#include "neo98_resume.h"\n')
     # Each native callback restores its own return address after its guest
@@ -2149,9 +2190,24 @@ RESUME_COMPAT_EXTRA = {
 }
 
 
+# Mode geometry and the fetch guard add no saved state or callbacks.
+# Pin their complete sources independently of the continuation patches.
+DOS_COMPAT_SOURCES = {
+    'src/ints/int10_modes.cpp': 'f611dcf794a0b4695f73c6dcbf8afb9e4863938ebf70dcf385ab69101134d722',
+    'dosbox_pure_libretro.cpp': 'ed7236d9741bd531c1e5b8ac2f739244e77bb0ae9881aa793f485da8902cf899',
+    'src/hardware/memory.cpp': '54fa9765f99dcfeb34eb513d9db29724cdc65b299f5a31879e876f5450390ce7',
+}
+
+
 def archive_identity_sources():
     patched = patched_sources()
     extra = dict(EXTRA)
+    for name, expected in DOS_COMPAT_SOURCES.items():
+        if hashlib.sha256(patched[name].encode()).hexdigest() == expected:
+            if name in ARCHIVE_PATCHES:
+                patched[name] = ARCHIVE_PATCHES[name]((SOURCE / name).read_text())
+            else:
+                del patched[name]
     helper_matches = all(hashlib.sha256(EXTRA[name].read_bytes()).hexdigest() == expected
                          for name, expected in RESUME_COMPAT_EXTRA.items())
     if helper_matches:

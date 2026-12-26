@@ -20,7 +20,8 @@
 ; client, "X" a 32-bit one (registers and blocks); "E" a 32-bit client that
 ; puts a pattern into the high word of every register and ends by AH=4Ch in
 ; protected mode; "C" a program of real mode that checks the high words it
-; finds at its start (run after "E").
+; finds at its start (run after "E"). "F" switches to a flat code segment
+; and tries to fetch an instruction at FFFFFFFFh, outside physical memory.
 ;
 ; The exit code: 42 when everything held; 1-3 when the switch to protected
 ; mode failed; 4 for the BIOS data area; 10h + 8 * call + register when a register changed (call 0:
@@ -81,6 +82,8 @@ start:
     xor ax, ax
     cmp byte [mode], 'X'
     je .wide
+    cmp byte [mode], 'F'
+    je .wide
     cmp byte [mode], 'E'
     jne .bits
 .wide:
@@ -116,6 +119,8 @@ check_high:
 ; Protected mode from here: CS, DS and SS selectors of this segment.
 pm_start:
     mov [data_sel], ds
+    cmp byte [mode], 'F'
+    je unmapped_fetch
     cmp byte [mode], 'E'
     je end_with_patterns
     call bios_timer
@@ -129,6 +134,57 @@ pm_start:
 .done:
     call blocks
     mov ax, 0x4c2a
+    int 0x21
+
+; A protected-mode client that branched to FFFFFFFFh could leave the
+; interpreter running on bytes of FFh forever, even after End Task.
+unmapped_fetch:
+    ; At FFFFFFFFh the bus returns FFh and the next byte wraps to address
+    ; zero. Arrange FF 25 [disp32] (jmp [disp32]) so the operand also reads
+    ; FFFFFFFFh. Both cores must stop even when no timer IRQ can intervene.
+    mov ax, 2
+    xor bx, bx
+    int 0x31
+    jc .bad
+    mov es, ax
+    xor ax, ax
+    mov cx, 1
+    int 0x31
+    jc .bad
+    mov bx, ax
+    mov ax, 7
+    xor cx, cx
+    xor dx, dx
+    int 0x31
+    jc .bad
+    mov ax, 8
+    mov cx, -1
+    mov dx, -1
+    int 0x31
+    jc .bad
+    ; An ordinary data read from an absent page must still return FFh.
+    mov ax, 9
+    mov cx, 0xc0f2
+    int 0x31
+    jc .bad
+    mov fs, bx
+    cmp byte [fs:dword 0x20200303], 0xff
+    jne .bad
+    xor ax, ax
+    mov fs, ax
+    mov ax, 9
+    mov cx, 0xc0fa
+    int 0x31
+    jc .bad
+    cli
+    mov byte [es:0], 0x25
+    mov dword [es:1], 0x20200313
+    movzx ebx, bx
+    push ebx
+    push dword -1
+    o32 retf
+.bad:
+    mov ax, 0x4c05
     int 0x21
 
 ; DOS/4GW reads the tick count through selector 0040h. Compare with a

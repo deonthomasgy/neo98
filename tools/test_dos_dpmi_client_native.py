@@ -19,6 +19,9 @@ tools/test_dosbox_pure_core.py), without Windows:
   the program after it finds them 0 (a DOS/4GW program after another one,
   WCC386 twice or WCL386 calling WCC386 and WLINK, found the high word of
   the other's EBP and ended with a general protection fault).
+- "F" reproduces a jump to unmapped memory with interrupts disabled.
+  Both CPU cores must report the fault and return control to the host.
+- VESA.COM checks S3 video modes at 1152x864 and their BIOS data area.
 
     build/analysis-venv/bin/python tools/test_dos_dpmi_client_native.py
 """
@@ -47,7 +50,7 @@ CODES = {1: 'no DPMI host', 2: 'no memory for the host', 3: 'the switch to prote
          4: 'BIOS data area selector lost or timer mismatch',
          0x40: '0501h refused a block before 300', 0x41: '0502h refused a block'}
 RUNS = [('16-bit client', 'DPMICL.COM'), ('32-bit client', 'DPMICL.COM X'),
-        ('the end of a client', 'ENDCHK.BAT')]
+        ('the end of a client', 'ENDCHK.BAT'), ('S3 1152x864', 'VESA.COM')]
 
 
 def meaning(code):
@@ -71,12 +74,15 @@ def main():
     drive.mkdir(parents=True, exist_ok=True)
     subprocess.run(['nasm', '-f', 'bin', '-o', str(drive / 'DPMICL.COM'),
                     str(ROOT / 'tools/dos_dpmi_client_fixture.asm')], check=True)
+    subprocess.run(['nasm', '-f', 'bin', '-o', str(drive / 'VESA.COM'),
+                    str(ROOT / 'tools/dos_vesa_1152_fixture.asm')], check=True)
     (drive / 'ENDCHK.BAT').write_bytes(b'@ECHO OFF\r\nDPMICL.COM E\r\nDPMICL.COM C\r\n')
     (ROOT / 'build/native-app').mkdir(parents=True, exist_ok=True)
     binary, _ = build_probe(ROOT / 'build/native-app')
     failures = []
     for label, command in RUNS:
-        result = subprocess.run([str(binary), '--drive', f'C={drive}', '--command', command, '--seconds', '30'],
+        options = ['--option', 'svgamem=4'] if command == 'VESA.COM' else []
+        result = subprocess.run([str(binary), '--drive', f'C={drive}', '--command', command, '--seconds', '30', *options],
                                 capture_output=True, text=True, timeout=300, cwd=ROOT)
         (out / (re.sub(r'\W+', '-', label) + '.log')).write_text(result.stdout + result.stderr)
         run = re.search(r'^DOSBOX PROBE first .* finished=(\d) exit=(\d+) crashed=(\d)', result.stdout, re.M)
@@ -87,6 +93,22 @@ def main():
         print(f'{label}: finished={int(finished)} crashed={int(crashed)} {meaning(code)}')
         if not finished or crashed or code != PASS:
             failures.append(f'{label}: {meaning(code)}' + (' (crashed)' if crashed else ''))
+    for core in ('dynamic', 'normal'):
+        log = out / f'unmapped-{core}.log'
+        with log.open('w') as stream:
+            try:
+                result = subprocess.run([str(binary), '--drive', f'C={drive}', '--command', 'DPMICL.COM F',
+                                         '--seconds', '5', '--option', f'cpu_core={core}'],
+                                        stdout=stream, stderr=subprocess.STDOUT, timeout=15, cwd=ROOT)
+            except subprocess.TimeoutExpired:
+                failures.append(f'{core} hung on an unmapped instruction fetch')
+                continue
+        output = log.read_text()
+        if (result.returncode or not re.search(r'DOSVM dpmi unmapped instruction fetch at [0-9a-f]+:ffffffff', output)
+                or not re.search(r'DOSBOX PROBE first .* finished=1 exit=\d+ crashed=1', output)):
+            failures.append(f'{core} did not stop the faulting DOS box (see {log})')
+        else:
+            print(f'{core}: unmapped instruction fetch stopped the DOS box')
     if failures:
         print('DOS DPMI CLIENT FAIL: ' + '; '.join(failures))
         return 1

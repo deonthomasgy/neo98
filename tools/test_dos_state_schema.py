@@ -36,6 +36,13 @@ class ArchiveIdentity(unittest.TestCase):
             with patch.dict(core.EXTRA, {'neo98_adc.inc': helper}):
                 self.assertNotEqual(core.state_identity(), REVIEWED)
 
+    def test_unreviewed_mode_or_fetch_changes_change_the_key(self):
+        for name in ('src/ints/int10_modes.cpp', 'src/hardware/memory.cpp', 'dosbox_pure_libretro.cpp'):
+            original = core.PATCHES[name]
+            changed = lambda text: original(text) + '\nstatic unsigned neo98_probe;\n'
+            with self.subTest(name=name), patch.dict(core.PATCHES, {name: changed}):
+                self.assertNotEqual(core.state_identity(), REVIEWED)
+
     def test_a_native_field_in_the_bios_patch_changes_the_key(self):
         original = core.PATCHES['src/ints/bios.cpp']
         changed = lambda text: original(text) + '\nstruct Neo98BiosProbe { unsigned field; };\n'
