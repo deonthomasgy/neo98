@@ -3,7 +3,7 @@
 // Display-driver modes, row stride and host-image conversion. Windows 98
 // builds EnumDisplaySettings from driver modes and registry settings. Neo98
 // supports linear framebuffers within its screen capacity, including 640x480,
-// 800x600 and 1024x768 at 8, 16, 24 and 32 bits.
+// 800x600, 1024x768, 1152x864 and 1280x1024 at 8, 16, 24 and 32 bits.
 // Framebuffer dimensions are independent of the host image; Publish scales
 // larger or smaller modes to the host display. Omit indexed 320x200 and
 // 320x240 VGA/ModeX modes because they require VGA register and DirectDraw
@@ -37,7 +37,7 @@ inline Panel &PanelMode()
 }
 // A panel that is not square is offered upright and lying, as the driver of
 // a display that can be turned does.
-constexpr U FixedModes = 14, PanelModes = 8;
+constexpr U FixedModes = 22, PanelModes = 8;
 inline const Mode *Table(U &count)
 {
     static Mode modes[FixedModes + PanelModes] = {
@@ -54,6 +54,8 @@ inline const Mode *Table(U &count)
         // drawing indexed rows even when that validation rejects its mode.
         // Append to preserve the existing fixed mode indices.
         {640, 400, 8},
+        {1152, 864, 8}, {1152, 864, 16}, {1152, 864, 24}, {1152, 864, 32},
+        {1280, 1024, 8}, {1280, 1024, 16}, {1280, 1024, 24}, {1280, 1024, 32},
     };
     count = FixedModes;
     const Panel &panel = PanelMode();

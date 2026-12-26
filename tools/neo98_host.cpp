@@ -320,7 +320,7 @@ static void on_crash(void *, X86::Application &app, const char *reason)
 // The window shows the guest's canvas and nothing else; restart, report,
 // media, network, scale and full screen live in the macOS menu bar
 // (tools/host_menu.mm). The canvas has the size of the desktop mode
-// (User::PixelsSize: 640x480, 800x600, 1024x768), and the window follows it:
+// (User::PixelsSize), and the window follows it:
 // one point per canvas pixel at scale 1, so on a Retina screen the backing
 // store shows each guest pixel as 2x2 device pixels. A canvas that does not
 // fit the Mac screen gets the largest window that does, with its aspect

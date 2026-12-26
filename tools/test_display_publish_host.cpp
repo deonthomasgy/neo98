@@ -2,10 +2,13 @@
 // Win98DisplayModes::Publish against the plain rule it implements: every
 // picture element of the host image is the one of the nearest source column
 // and row, converted by Pixel. tools/test_display_publish_host.py.
+#include <cassert>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <vector>
+#include "../src/neo98_hardware.h"
 #include "../src/win98_display_modes.h"
 
 using namespace Win98DisplayModes;
@@ -34,8 +37,30 @@ static void Reference(const Surface &s, unsigned char *out, int width, int heigh
 
 int main()
 {
-    static const int sizes[][2] = {{640, 480}, {800, 600}, {1024, 768}, {320, 200}, {320, 240}, {640, 400}, {1, 1}, {1470, 919}, {801, 599}, {3, 7}};
+    static const int sizes[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1152, 864}, {1280, 1024},
+                                   {320, 200}, {320, 240}, {640, 400}, {1, 1}, {1470, 919}, {801, 599}, {3, 7}};
     static const int depths[] = {8, 16, 24, 32};
+    // Display Properties and EnumDisplaySettings must offer the same fixed modes.
+    U count = 0;
+    const Mode *modes = Table(count);
+    std::string registry;
+    for (U i = 0; i < count; ++i)
+    {
+        const auto &m = modes[i];
+        if (i) registry += ' ';
+        registry += std::to_string(m.depth) + "," + std::to_string(m.width) + "," + std::to_string(m.height);
+    }
+    assert(registry == Neo98Hardware::DisplayModes);
+    static const int desktops[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1152, 864}, {1280, 1024}};
+    for (const auto &[width, height] : desktops)
+    {
+        for (int depth : depths) assert(DesktopCapable(width, height, depth));
+        SetPanel(width, height);
+        Table(count);
+        assert(count == FixedModes);
+        SetPanel(0, 0);
+    }
+
     unsigned seed = 12345;
     auto next = [&]() { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
     U colors[256];

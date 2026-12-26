@@ -59,12 +59,14 @@ display INF writes them). The registry the host starts from had those of
 the card the folder was installed on (for the installation under QEMU a
 Cirrus Logic: 4, 8, 16 and 24 bits, 24 only up to 800 by 600), so from 32
 bits at 1024 by 768 a smaller desktop area also went to 24 bits and the
-Compatibility Warning came. The import of the hives now writes the port's
-own modes there (`Neo98Hardware::DisplayModes`, the fixed modes of
-`src/win98_display_modes.h`: 640 by 480, 800 by 600 and 1024 by 768 at 8,
-16, 24 and 32 bits, 320 by 240 at 16 and 640 by 400 at 8) and takes away
-those of the old card the port does not offer (`HardwareRemovals`,
-`tools/hardware_setup.py`). A smaller desktop area keeps the colours, and
+Compatibility Warning came. The registry import now writes the fixed modes
+from `src/win98_display_modes.h` into the adapter key using
+`Neo98Hardware::DisplayModes`. The driver offers 640×480, 800×600, 1024×768,
+1152×864 and 1280×1024 at 8, 16, 24 and 32 bits. It also offers 320×240 at
+16 bits and 640×400 at 8 bits. The import removes unsupported modes left by
+the old card (`HardwareRemovals`, `tools/hardware_setup.py`).
+
+A smaller desktop area keeps the colours, and
 the page goes the way Windows 95 OSR2 goes for a change of the desktop area
 alone (measured under QEMU, 640 by 480 to 800 by 600 at 8 bits): no
 Compatibility Warning, "Windows will now adjust your display settings", the
