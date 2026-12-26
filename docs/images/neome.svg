@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="410" height="120" viewBox="0 0 410 120" role="img" aria-labelledby="title">
+  <title id="title">NeoMe</title>
+  <style>
+    .neo { fill: #283675 }
+    .me  { fill: #197454 }
+    @media (prefers-color-scheme: dark) {
+      .neo { fill: #b3c4ff }
+      .me  { fill: #71d8a5 }
+    }
+  </style>
+  <defs>
+    <linearGradient id="tile" x2="0" y2="1">
+      <stop stop-color="#5163c2"/><stop offset="1" stop-color="#222669"/>
+    </linearGradient>
+    <linearGradient id="bar">
+      <stop stop-color="#125641"/><stop offset="1" stop-color="#75b451"/>
+    </linearGradient>
+    <g id="button">
+      <rect width="7" height="7" fill="#111"/>
+      <rect width="6" height="6" fill="white"/>
+      <rect x="1" y="1" width="5" height="5" fill="#c0c0c0"/>
+    </g>
+    <!-- The same seven-row pixel letters as the application icon. -->
+    <path id="M" d="M0 0h1v1h1v1H1v5H0z M2 2h1v1H2z M3 1h1V0h1v7H4V2H3z"/>
+    <path id="e" fill-rule="evenodd" d="M1 2h3v1h1v2H1v1h4v1H1V6H0V3h1z M1 3v1h3V3z"/>
+    <path id="N" d="M0 0h1v1h1v1H1v5H0z M2 2h1v1H2z M3 3h1V0h1v7H4V4H3z"/>
+    <path id="o" fill-rule="evenodd" d="M1 2h3v1h1v3H4v1H1V6H0V3h1z M1 3v3h3V3z"/>
+  </defs>
+  <g transform="translate(2 6)">
+    <rect width="108" height="108" rx="24" fill="url(#tile)"/>
+    <g transform="translate(14 21)">
+      <rect width="80" height="66" fill="#111"/>
+      <rect width="78.5" height="64.5" fill="white"/>
+      <rect x="1.5" y="1.5" width="77" height="63" fill="#808080"/>
+      <rect x="1.5" y="1.5" width="75.5" height="61.5" fill="#c0c0c0"/>
+      <rect x="4" y="4" width="70.5" height="10" fill="url(#bar)"/>
+      <use xlink:href="#button" x="50" y="5.5"/>
+      <use xlink:href="#button" x="58" y="5.5"/>
+      <use xlink:href="#button" x="66" y="5.5"/>
+      <rect x="4" y="16" width="70.5" height="45" fill="#808080"/>
+      <rect x="5" y="17" width="69.5" height="44" fill="white"/>
+      <g fill="#184137" transform="translate(9.5 19.5) scale(5.5)">
+        <use xlink:href="#M"/><use xlink:href="#e" x="6"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(133 27) scale(9.4)">
+    <g class="neo">
+      <use xlink:href="#N"/><use xlink:href="#e" x="6"/><use xlink:href="#o" x="12"/>
+    </g>
+    <g class="me"><use xlink:href="#M" x="18"/><use xlink:href="#e" x="24"/></g>
+  </g>
+</svg>

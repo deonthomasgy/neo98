@@ -1,188 +1,119 @@
-<p align="center"><img src="docs/images/icon.png" width="128" alt="NeoMe icon"></p>
+<h1 align="center">
+  <img src="docs/images/neome.svg" width="350" alt="NeoMe">
+</h1>
 
-<h1 align="center">Neo98</h1>
+<p align="center"><strong>Run Windows Millennium Edition on an Apple silicon Mac.</strong></p>
+<p align="center">
+  <a href="#getting-started">Get started</a> ·
+  <a href="#neo-web">Neo Web</a> ·
+  <a href="#games">Games</a> ·
+  <a href="#idle-cpu">Idle CPU</a> ·
+  <a href="docs/NEOME.md">Installation guide</a>
+</p>
 
-<p align="center">Windows 98 programs and games on your Apple Silicon Mac and on Linux.</p>
+NeoMe runs Explorer, the Start menu and applications from your own Windows Me CD. QEMU runs Windows Setup once. After installation, the native [Neo98](https://github.com/horvath456/neo98) runtime launches the desktop directly from `~/NeoMe/C`. You can open that folder in Finder and see the same files as Windows.
 
-<p align="center"><a href="https://github.com/horvath456/neo98/releases/latest"><b>Download</b></a> · <a href="#getting-started">Getting started</a> · <a href="#building-from-source">Building from source</a></p>
+![Windows Me at 1152 × 864 in NeoMe, with the Start menu, Calculator and My Pictures showing an iceberg preview](docs/images/neome-desktop.png)
 
-![Paint, Explorer, Notepad and the Windows 98 taskbar on a Mac desktop in seamless mode](docs/images/seamless.png)
+## What changed
 
-Neo98 brings the software of the late 90s back to your computer. You install your old Windows 98 CD once. After that, Explorer, Paint and the games you played back then start with a double-click, right next to your other apps.
-
-## Features
-
-- **No virtual PC.** Neo98 brings its own implementation of the core of Windows. On the Mac it translates each program's x86 code to ARM while it runs; on a Linux PC the code runs directly on the processor.
-- **The real Windows 98.** Explorer, the Start menu, the dialogs and the system programs come from your own CD and run unchanged, so everything looks and behaves the way you remember it.
-- **Seamless mode.** The Windows desktop steps aside and every program gets its own window on your Mac or Linux desktop. Or keep the whole Windows desktop in one window, or in fullscreen.
-- **3D games** that use Direct3D 5 to 9, DirectDraw, OpenGL or 3dfx Glide.
-- **DOS games and programs**, through DOSBox Pure, with a modem or a network card to [reach the internet](docs/DOS-NETWORK.md).
-- **Save states.** Game machines give a game its own window and its own copy of its files, and let you save the game's state at any moment and continue later.
-- **At home on your desktop.** Open `.exe` files and CD images from Finder or your file manager, copy and paste between Windows and your other apps, and use any folder as drive D:.
-- **Sound, game controllers, the microphone and the internet** for Windows programs.
-- **Easy setup.** Choose your CD image and type in your product key; Neo98 installs Windows by itself.
-
-On Linux it looks like this, with the desktop in a window, in seamless mode and in a game:
-
-<table>
-<tr>
-<td width="33%"><img src="docs/images/linux-desktop-apps.gif" alt="Neo98 on Linux: drawing in Windows 98 Paint next to Notepad on the Windows 98 desktop"></td>
-<td width="33%"><img src="docs/images/linux-seamless.gif" alt="Windows 98 Notepad and Calculator as separate windows on a Linux desktop in seamless mode, adding 2 and 3"></td>
-<td width="33%"><img src="docs/images/linux-wonderland.gif" alt="Playing the 3D game Wonderland in Neo98 on Linux"></td>
-</tr>
-</table>
-
-The project is young. Plenty of programs already work, some don't yet. If you run into one that doesn't, please [let me know](#when-something-doesnt-work).
+- **Desktop** — Minimize, maximize, restore and close symbols appear on Windows Me title bars. Display Properties offers 1152 × 864, 1280 × 1024 and 1920 × 1080.
+- **Networking** — Ethernet and dial-up share the installed Microsoft network client. The existing dial-up settings stay intact.
+- **Neo Web** — Browse with macOS WebKit from the Windows desktop. Typing in the address bar and on webpages no longer repeats keystrokes. Picture downloads appear in Explorer on the active Windows drive.
+- **Performance** — NeoMe reuses unchanged desktop frames and wakes for input and Windows timers. This [reduced idle CPU use](#idle-cpu) by 74% on the test Mac.
+- **Games** — Shadow Warrior gets Sound Blaster effects on a fresh install. The branch also includes display and exit fixes for Blood, Duke Nukem 3D and the Moto Racer games.
 
 ## Getting started
 
-On the **NeoMe** branch, [install Windows Me and build NeoMe.app](docs/NEOME.md) to run the Me desktop natively from `~/NeoMe/C`.
+You need an **Apple silicon Mac running macOS 13 or later**, Xcode Command Line Tools, [Homebrew](https://brew.sh) and **8 GiB free for setup**. The installer supports the **Windows Me 4.90.3000 English Retail Full** CD and its matching product key. This CD needs a supported **Windows 98 SE** image for DOS boot files. Supply both images yourself.
 
-You need:
-
-- A Mac with Apple Silicon (M1 or newer) and macOS 13 or later, or a 64-bit x86 PC with Linux 5.11 or newer and a desktop with X11 or XWayland (tested on Ubuntu 24.04; 3D games need a Vulkan driver)
-- A Windows 98 Second Edition CD image in English or German. It has to be the full version, not the upgrade. An `.iso` file works, and so does an `.iso` inside a `.zip` or `.7z` archive.
-- The product key that came with your copy of Windows
-- About 2 GB of free disk space
-
-Neo98 contains no Microsoft software. Setup takes everything it needs from your CD image. Everything else comes with the download.
-
-### On the Mac
-
-**1. Install Neo98.** Download `Neo98.dmg` from the [latest release](https://github.com/horvath456/neo98/releases/latest), open it and drag Neo98 into your Applications folder.
-
-**2. Open Neo98.** The first time, macOS asks whether you really want to open an app from the internet. Click **Open**.
-
-**3. Install Windows 98.** The setup assistant appears. Choose your CD image, type in your product key and click **Install**.
-
-<p align="center"><img src="docs/images/setup.png" width="560" alt="The setup assistant asks for the Windows 98 CD image, the product key and the install location"></p>
-
-**4. Let Windows Setup run.** Setup now runs by itself, and you can watch along in the window. Windows restarts a few times on the way. The whole thing takes about 20 minutes.
-
-<p align="center"><img src="docs/images/setup-progress.png" width="560" alt="Windows 98 Setup running inside the Neo98 setup assistant"></p>
-
-When Setup is done, the Windows 98 desktop appears. From now on, Neo98 starts right there.
-
-**Do you still have the Windows of an old PC?** Copy its whole drive C: into a folder on the Mac and choose that folder with **Use existing installation…** in the setup assistant. Neo98 makes its own copy and starts Windows from it, with your programs, files and desktop. The folder itself stays as it is, and you need no CD image and no product key.
-
-### On Linux
-
-Download `Neo98-x86_64.AppImage` from the [latest release](https://github.com/horvath456/neo98/releases/latest), make it executable and start it:
-
-```sh
-chmod +x Neo98-x86_64.AppImage
-./Neo98-x86_64.AppImage                    # opens the setup the first time
-./Neo98-x86_64.AppImage --install-launcher # optional: adds Neo98 to your app menu
-```
-
-The same package is there as `Neo98-linux-x64.tar.gz`, for a system without FUSE: unpack it and start `NEO98.AppDir/AppRun`.
-
-Setup works the same way as on the Mac: choose your CD image, type in your product key, and Windows installs itself. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
-
-<p align="center"><img src="docs/images/linux-desktop.png" width="560" alt="Windows 98 Notepad and Paint inside the Neo98 window on Linux, with its GTK menu bar"></p>
-
-## Using Neo98
-
-**Starting programs.** Double-click a Windows program in Finder, or choose **File → Open program…** in Neo98. The Start menu works too, just like on a real PC.
-
-**Your files.** Drive C: is an ordinary folder on your Mac, `Neo98/C` in your home folder. Copy programs and files into it with Finder. **Machine → Choose drive D:…** turns any folder into drive D:.
-
-**CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO or folder as CD-ROM…**, or double-click the CD image in Finder.
-
-**Seamless mode.** **View → Seamless** hides the Windows desktop and puts every program in its own window.
-
-**Full screen.** **View → Fullscreen** (Control-Command-F) fills the whole screen, up to the camera housing of a MacBook. The menu bar and the Dock stay hidden there, so the top and the bottom of the Windows desktop can be clicked; Control-Shift-M shows the menu bar and hides it again.
-
-**Game machines.** When you open a game from Finder, Neo98 asks whether to run it normally or in a game machine. A game machine has its own window and keeps the game's files, settings and saves apart from your other programs. **Machine → Save state** (Shift-Command-S) freezes the game exactly where it is, and you can continue from there later.
-
-**The mouse.** Some games capture the mouse pointer. Press Control-Option to get it back.
-
-**On Linux** the commands are in the menu bar of the Neo98 window. Drive D: and CDs are in the **Drives** menu, and **Machine → Release mouse** gets the mouse back. Ctrl+Shift+M opens the machine menu, Ctrl+Shift+S switches seamless mode and F11 fullscreen.
-
-**Updates.** Neo98 asks GitHub once a day whether there is a new version, downloads it and installs it the next time you start Neo98. **Check for updates…** in the Neo98 menu (on Linux in the **Help** menu) does it right away, and **Install updates automatically** below it turns it off. Nothing about you or your computer is sent. A new version sometimes cannot load saved states of game machines from the old one; Neo98 asks you first when that would happen to yours. [docs/UPDATES.md](docs/UPDATES.md) has the details.
-
-## Games
-
-Neo98 is tested with a collection of game demos and shareware releases from the late 90s and early 2000s. Here are a few of them:
-
-![Star Wars: Rogue Squadron 3D, Midtown Madness, Max Payne, StarCraft, Age of Empires and Hexen II running in Neo98](docs/images/games.jpg)
-
-### Automatic DOS video settings
-
-When Neo98 starts `BLOOD.EXE` or `DUKE3D.EXE`, it reads `[Screen Setup]` from the game's CFG in the DOS working directory. With the S3 Trio64 adapter and VESA 2.0 (`ScreenMode = 1`), it applies these defaults for that launch.
-
-| Game and resolution | Symptom | Automatic setting |
-| --- | --- | --- |
-| Blood at 1024×768 or 1152×864 | The menu or pitchfork flashes during movement | 4 MB of video memory (`svgamem=4`) |
-| Blood at 1280×1024 | The pitchfork and parts of the HUD disappear during turns | 8 MB of video memory (`svgamem=8`) |
-| Duke Nukem 3D at 800×600 | Part of the pistol disappears while turning | CPU limit of 500,000 cycles per millisecond (`cycles_max=500000`). Some tearing can remain during turns. |
-
-These defaults leave the CFG and PIF unchanged. Custom video memory for Blood and custom CPU limits or speeds for Duke take priority. On macOS, use **File → DOS program settings …** to change them and restart the game. For games started from inside a DOS prompt or batch file, set the values manually in **Graphics → Display adapter** or **Hardware → Processor**.
-
-To select 1152×864 in Blood, close the game and set `ScreenMode = 1`, `ScreenWidth = 1152` and `ScreenHeight = 864` in `BLOOD.CFG`. Use the S3 Trio64 adapter with VESA 2.0.
-
-For Sound Blaster audio, match the IRQ in the game's setup program to the emulated card. Neo98 uses IRQ 5 by default.
-
-## Questions
-
-**How is this different from a virtual machine like 86Box, PCem or UTM?** Those emulate a whole PC and boot Windows on it. Neo98 runs Windows programs directly, as apps on your Mac or Linux desktop, without a virtual PC in between. That makes it fast and lets Windows programs share your desktop, clipboard and files.
-
-**And from Wine?** Wine reimplements all of Windows from scratch and focuses on newer programs. Neo98 uses your own Windows 98, so everything from Explorer to the dialogs is the real thing from 1999, and it is made for the programs and games of that time.
-
-**Do I need my own Windows?** Yes. Neo98 contains no Microsoft software. You need a Windows 98 SE CD image and the product key that came with it.
-
-**Which games run?** Many, including 3D games through Direct3D, OpenGL and 3dfx Glide, and DOS games. See [Games](#games) for a few examples, and please [tell me](https://github.com/horvath456/neo98/issues) about the ones that don't work.
-
-## When something doesn't work
-
-Not every program runs yet, and some run with glitches. If you find one, please [open an issue](https://github.com/horvath456/neo98/issues). Say which program it is, where it came from and what happened. If Neo98 wrote a crash report, attach it; you'll find them in `~/Library/Logs/Neo98/crash-reports` on the Mac and in `~/.local/state/neo98/crash-reports` on Linux. Please don't attach Windows files or your product key.
-
-Some limits you should know about:
-
-- Only the English and the German Windows 98 Second Edition CD can be installed for now. The German one is new and has seen little testing.
-- Saving a game's state doesn't work in every situation yet.
-- The Linux version is newer than the Mac version and has seen fewer programs so far.
-- [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md) lists what Windows 98 SE does and Neo98 does not do yet, one line each.
-
-## Building from source
-
-### macOS
-
-You need the Xcode Command Line Tools (`xcode-select --install`) and a few packages from [Homebrew](https://brew.sh):
+### 1. Build the NeoMe branch
 
 ```sh
 brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract
-git clone https://github.com/horvath456/neo98.git
+git clone --branch NeoMe --single-branch https://github.com/deonthomasgy/neo98.git
 cd neo98
-python3 neo98.py app
+python3 tools/mac_app.py app --output "$PWD/build/NeoMe.app"
 ```
 
-This builds `build/Neo98.app`. The first build fetches and compiles a few dependencies, so give it some time.
+### 2. Install Windows Me once
 
-### Linux
-
-On Ubuntu 24.04:
+Use the command-line installer for Windows Me. The graphical setup assistant installs Windows 98 SE. Replace the paths below with your CD images and enter the key at the hidden prompt.
 
 ```sh
-sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
-    cmake python3-venv pkg-config zlib1g-dev xwayland \
-    qemu-system-x86 mtools cabextract tesseract-ocr \
-    libvulkan-dev libshaderc-dev glslang-tools mesa-vulkan-drivers
-git clone https://github.com/horvath456/neo98.git
-cd neo98
-export NEO98_LLVM_BIN=/usr/lib/llvm-18/bin
-python3 neo98.py app --target linux-x64
-build/Neo98.AppDir/AppRun
+python3 tools/setup_winme.py \
+  --iso "/path/to/Windows Me.iso" \
+  --boot-iso "/path/to/Windows 98 SE.iso"
 ```
 
-This builds the same package as the release, in `build/Neo98.AppDir`.
+<p align="center"><img src="docs/images/neome-setup.png" width="480" alt="Windows Millennium Edition Setup copying files from the CD"></p>
 
-[docs/BUILDING.md](docs/BUILDING.md) has the details, including running Neo98 from the command line. [ARCHITECTURE.md](ARCHITECTURE.md) explains how Neo98 works inside, and [docs/ARM64-APPS.md](docs/ARM64-APPS.md) shows how to write native ARM64 programs for it.
+**Already using NeoMe?** Keep your existing `C` folder and `C.registry` together. Skip installation when updating the app. For an older `disk.raw` installation, follow the [one-time import instructions](docs/NEOME.md#convert-an-existing-neome-disk).
+
+### 3. Add Neo Web and start the desktop
+
+With NeoMe closed, build the Windows launcher and copy it and its shortcuts to the installed drive. These commands use the default installation folder. If you chose a different `--root`, use that folder's `C` directory and start with `python3 tools/run_winme.py --root "/path/to/NeoMe"`.
+
+```sh
+PATH="$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$PATH" python3 tools/build_neoweb.py
+ditto build/neoweb/C "$HOME/NeoMe/C"
+open build/NeoMe.app
+```
+
+For everyday use, drag `build/NeoMe.app` to **Applications**. The Windows files stay in your home folder. See the [installation guide](docs/NEOME.md) for media identification, backups and custom locations.
+
+## Neo Web
+
+Turn on **Network → Internet connected**, then double-click **Neo Web** on the Windows desktop. WebKit handles the page and text input. Windows manages the window, taskbar and saved files. Closing Neo Web clears its browsing session. Saved pictures stay on disk.
+
+![Neo Web showing the NeoMe icon with Save Picture and My Pictures at the bottom right](docs/images/neome-web.png)
+
+- **Save a picture** by opening it and clicking **Save Picture** or pressing **⌘S**. On a page with several images, right-click the one you want and choose **Save Image to My Pictures**.
+- **Save a full-size Wallhaven wallpaper** by right-clicking a gallery thumbnail and choosing **Save Full Picture to My Pictures**. Neo Web retrieves the original image from its detail page.
+- **Find the file** by clicking **My Pictures**. The status bar shows the filename after Windows can see it. Duplicate names get a numbered suffix.
+
+| Windows Me | Finder with the default installation |
+| --- | --- |
+| `C:\` | `~/NeoMe/C/` |
+| `C:\My Documents\My Pictures` | `~/NeoMe/C/My Documents/My Pictures/` |
+
+Neo Web supports image downloads. Use Finder to copy other files into the Windows folder.
+
+## Games
+
+Open a program from Windows or choose **File → Open program**. To insert a disc, choose **Machine → Mount ISO or folder as CD-ROM**.
+
+| Game | What NeoMe does |
+| --- | --- |
+| Shadow Warrior 1.2 | Enables Sound Blaster 16 effects when `SW.EXE` starts with a missing or factory-silent `SW.CFG` and the standard card. Preserves custom audio settings. |
+| Blood | Fixes the DOS/4GW startup hang, a gameplay crash and the false crash report after the shareware exit screens. Uses 4 MB of video memory at 1024 × 768 or 1152 × 864, and 8 MB at 1280 × 1024. |
+| Duke Nukem 3D | Applies `cycles_max=500000` at 800 × 600 to reduce weapon flicker. Some tearing can remain during turns. |
+| Moto Racer and Moto Racer 2 | Uses a 16-bit display mode and defaults to software rendering. An explicit renderer choice takes priority. Moto Racer 2 also has a fix for a crash on exit. |
+
+The automatic Blood and Duke settings apply when starting the executable directly with **S3 Trio64** and **VESA 2.0** (`ScreenMode = 1`). NeoMe reads the game's `[Screen Setup]` section and leaves its CFG and PIF unchanged. Custom video memory and CPU settings take priority. Use **File → DOS program settings** to override them. When launching from a DOS prompt or batch file, configure those settings manually.
+
+## Idle CPU
+
+On an M4 Mac mini, the updated host spent less time redrawing an unchanged desktop and polling idle Windows programs.
+
+| Idle workload | Before | After | Reduction |
+| --- | ---: | ---: | ---: |
+| Windows Me desktop | 38.8% | 9.9% | 74% |
+| Neo Web on its home page | 35.6% | 8.3% | 77% |
+
+Each value averages two 10-second samples at 1152 × 864 with CoreAudio enabled. The measurements cover the NeoMe process, where 100% equals one CPU core. Separate WebKit helper processes are excluded. Results vary with hardware and page activity.
+
+## Controls and troubleshooting
+
+| Action | Mac shortcut |
+| --- | --- |
+| Enter or leave fullscreen | Control + Command + F |
+| Show or hide the menu bar in fullscreen | Control + Shift + M |
+| Release a captured mouse | Control + Option |
+| Focus the Neo Web address bar | Command + L |
+
+For a problem report, include your macOS version, the program and the steps that reproduce it. Check `~/Library/Logs/NeoMe/host-session.log` and remove personal information from any excerpts you share. Keep Windows files, the registry and product keys private.
 
 ## License
 
-Neo98 is free software under the GNU General Public License, version 2 or (at your option) any later version. See [COPYING](COPYING).
-
-Neo98 builds on the work of other open source projects; [THIRD_PARTY.md](THIRD_PARTY.md) lists them. Every release links to the source code of the GPL components inside the app.
-
-Neo98 is an independent project and isn't affiliated with Microsoft, which owns the Windows trademark.
+NeoMe is a fork of [Neo98](https://github.com/horvath456/neo98) distributed under the [GNU GPL version 2 or later](COPYING). See [third-party credits](THIRD_PARTY.md). NeoMe is independent of Microsoft. Windows is a Microsoft trademark.
