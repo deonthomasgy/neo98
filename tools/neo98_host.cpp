@@ -1683,6 +1683,13 @@ static int GameMachineStateCommand(int argc, char **argv)
 
 int main(int real_argc, char **real_argv)
 {
+    const bool neo_me = std::filesystem::path(HostSettings::Executable()).filename() == "NeoMe";
+    if (neo_me) {
+        // Keep the two app profiles independent even when both run.
+        const auto home = HostSettings::Home();
+        setenv("NEO98_SETTINGS_DIR", (home + "/Library/Application Support/NeoMe").c_str(), 0);
+        setenv("NEO98_LOG_DIR", (home + "/Library/Logs/NeoMe").c_str(), 0);
+    }
     int argc = real_argc;
     char **argv = real_argv;
     static std::vector<std::string> app_line;
@@ -1707,6 +1714,7 @@ int main(int real_argc, char **real_argv)
         host_first_option = 1;
         if (const int code = HostUpdate::Command(real_argc, real_argv, HostMachineState::Engines()); code >= 0) return code;
         HostSettings::Load(settings);
+        if (neo_me && settings.machine.empty()) settings.machine = HostSettings::Home() + "/NeoMe";
         if (const int code = GameMachineCommand(real_argc, real_argv); code >= 0) return code;
         if (const int code = GameMachineStateCommand(real_argc, real_argv); code >= 0) return code;
         // A prepared update goes in before anything of this version runs and
@@ -2252,7 +2260,7 @@ int main(int real_argc, char **real_argv)
         }
     };
     // The window of a game machine carries the name of its game.
-    static const std::string window_name = game_machine_folder.empty() ? std::string("Neo98 - Windows 98 on ARM64")
+    static const std::string window_name = game_machine_folder.empty() ? std::string(neo_me ? "NeoMe - Windows Me on ARM64" : "Neo98 - Windows 98 on ARM64")
                                                                        : HostGameMachine::Leaf(game_machine_folder);
     SDL_Window *window = SDL_CreateWindow(window_name.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                           800 * scale, 600 * scale,

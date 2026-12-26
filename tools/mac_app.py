@@ -452,7 +452,8 @@ def build_app(build=True, target=APP):
     macos, frameworks, resources = contents / 'MacOS', contents / 'Frameworks', contents / 'Resources'
     for directory in (macos, frameworks, resources / 'setup/tools'):
         directory.mkdir(parents=True)
-    program = macos / 'Neo98'
+    neome = target.name == 'NeoMe.app'
+    program = macos / ('NeoMe' if neome else 'Neo98')
     shutil.copyfile(binary, program)
     program.chmod(0o755)
     # The DOS machine is opened with dlopen, so otool does not name it.
@@ -486,10 +487,11 @@ def build_app(build=True, target=APP):
     # The setup toolkit (tools/setup_toolkit.py): what installing Windows from
     # the user's ISO needs, so the app needs no Homebrew and no Xcode tools.
     toolkit = ROOT / 'build/setup-toolkit'
-    if (toolkit / 'manifest.json').is_file():
-        shutil.copytree(toolkit, resources / 'toolkit', symlinks=True)
-    else:
-        print('warning: no setup toolkit (tools/setup_toolkit.py); ISO setup needs Homebrew tools', file=sys.stderr)
+    if not neome:
+        if (toolkit / 'manifest.json').is_file():
+            shutil.copytree(toolkit, resources / 'toolkit', symlinks=True)
+        else:
+            print('warning: no setup toolkit (tools/setup_toolkit.py); ISO setup needs Homebrew tools', file=sys.stderr)
     shutil.copyfile(ROOT / 'COPYING', resources / 'COPYING')
     shutil.copyfile(ROOT / 'THIRD_PARTY.md', resources / 'THIRD_PARTY.md')
     shutil.copytree(ROOT / 'LICENSES', resources / 'LICENSES')
@@ -503,7 +505,15 @@ def build_app(build=True, target=APP):
                  if with_host_media() else ()):
         (shutil.copytree if name == 'service.neo98' else shutil.copy2)(ROOT / 'build/host-media' / name, resources / name)
     with (contents / 'Info.plist').open('wb') as output:
-        plistlib.dump(info_plist(release_version(), commit), output)
+        info = info_plist(release_version(), commit)
+        if neome:
+            info.update(CFBundleName='NeoMe', CFBundleDisplayName='NeoMe', CFBundleExecutable='NeoMe',
+                        CFBundleIdentifier='at.andreas-horvath.neome')
+            info.pop('NSServices', None)
+            info.pop('CFBundleDocumentTypes', None)
+            info.pop('UTExportedTypeDeclarations', None)
+            info.pop('UTImportedTypeDeclarations', None)
+        plistlib.dump(info, output)
     (contents / 'PkgInfo').write_bytes(b'APPL????')
     for library in sorted(frameworks.iterdir()):
         subprocess.run(['codesign', '--force', '--sign', identity, *signing_options, str(library)], check=True, capture_output=True)
@@ -519,7 +529,7 @@ def build_app(build=True, target=APP):
     seal(staging)
     shutil.rmtree(target, ignore_errors=True)
     staging.rename(target)
-    leftover = [name for name in dependencies(target / 'Contents/MacOS/Neo98')
+    leftover = [name for name in dependencies(target / 'Contents/MacOS' / program.name)
                 if not name.startswith(SYSTEM_PREFIXES) and not name.startswith('@rpath/')]
     for library in (target / 'Contents/Frameworks').iterdir():
         leftover += [f'{library.name}: {name}' for name in dependencies(library)

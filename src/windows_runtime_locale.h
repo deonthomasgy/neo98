@@ -30,7 +30,13 @@ struct LocaleCalendar { unsigned locale, standard, alternate; };
 inline std::vector<LocaleCalendar> OriginalLocaleCalendars;
 // The lists EnumTimeFormats, EnumDateFormats and EnumCalendarInfo walk, in
 // the order of the locale record: times, short dates, year-months, long dates.
-struct LocaleFormats { unsigned locale; unsigned counts[4]; const char *values[4][12]; };
+struct LocaleFormats {
+    // Windows Me includes 14 short date formats for Portuguese (Brazil).
+    static constexpr unsigned Capacity = 14;
+    unsigned locale;
+    unsigned counts[4];
+    const char *values[4][Capacity];
+};
 inline std::vector<LocaleFormats> OriginalLocaleFormats;
 inline unsigned short OriginalCType[257]{}, OriginalSystemCType[257]{}, OriginalSystemWideType[257]{};
 inline unsigned char OriginalUpper[256]{}, OriginalLower[256]{};

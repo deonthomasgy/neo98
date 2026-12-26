@@ -23,19 +23,34 @@ class MeSetupTests(unittest.TestCase):
             me.install(None, None, self.root)
         self.assertEqual(disk.read_bytes(), b'keep')
 
-    def test_boot_requires_disk_and_uses_install_hardware_without_cd(self):
+    def test_native_command_uses_folder_without_disk_image(self):
+        host = self.root.parent / "NeoMe-host"
         with self.assertRaises(FileNotFoundError):
-            run_winme.command(self.root, 'qemu')
-        root = self.root.with_name('Windows, Me')
-        root.mkdir()
-        (root / 'disk.raw').touch()
-        args = run_winme.command(root, 'qemu')
-        hardware = me.setup.qemu_machine_args()
-        self.assertEqual(args[1:1 + len(hardware)], hardware)
-        self.assertEqual(args.count('-drive'), 1)
-        self.assertIn('Windows,, Me/disk.raw,format=raw', args[args.index('-drive') + 1])
-        self.assertNotIn('-no-reboot', args)
-        self.assertNotIn('-display', args)
+            run_winme.command(self.root, host)
+        (self.root / 'C/WINDOWS').mkdir(parents=True)
+        for path in ('C/.neo98-setup.json', 'C/WINDOWS/CLASSES.DAT', 'C.registry'):
+            (self.root / path).touch()
+        self.assertEqual(run_winme.command(self.root, host), [str(host), '--machine', str(self.root)])
+
+    def test_class_hive_import_preserves_empty_keys_and_binary_data(self):
+        tree = {'file': ('File', 'File', '', [('', 1, b'Document'), ('data', 3, b'\x00\x01')]),
+                'file\\open': ('File\\Open', 'Open', 'File', [])}
+        body = me.class_records(tree)
+        base = r'HKEY_LOCAL_MACHINE\Software\Classes\File'
+        self.assertEqual(list(me.win98_folder.journal_walk(body)), [
+            (3, base, ''), (3, base, 'data'), (1, base + r'\Open', '')])
+        self.assertIn(b'Document\0', body)
+        self.assertIn(b'\x03\0\0\0\x02\0\0\0\x00\x01', body)
+
+    def test_import_refuses_to_replace_either_half_of_the_drive(self):
+        self.root.mkdir()
+        for name in ('C', 'C.registry'):
+            existing = self.root / name
+            existing.write_bytes(b'keep')
+            with self.assertRaisesRegex(RuntimeError, 'overwrite'):
+                me.import_disk(self.root / 'unused.raw', self.root)
+            self.assertEqual(existing.read_bytes(), b'keep')
+            existing.unlink()
 
     def test_wrong_cd_rejected_before_requesting_a_key(self):
         iso = self.root.parent / 'other.iso'
