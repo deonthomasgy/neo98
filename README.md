@@ -105,6 +105,17 @@ Neo98 is tested with a collection of game demos and shareware releases from the 
 
 ![Star Wars: Rogue Squadron 3D, Midtown Madness, Max Payne, StarCraft, Age of Empires and Hexen II running in Neo98](docs/images/games.jpg)
 
+### DOS games that flicker
+
+On macOS, open **File → DOS program settings …** and select the game's executable if prompted. Neo98 stores these settings in the game's PIF. Restart the game to apply them.
+
+| Game and resolution | Symptom | Setting to try |
+| --- | --- | --- |
+| Blood at 1024×768 | The menu or pitchfork flashes during movement | In **Graphics → Display adapter**, set **Memory** to **4 MB** (`svgamem=4`). |
+| Duke Nukem 3D at 800×600 | Part of the pistol disappears while turning | In **Hardware → Processor**, set **Speed** to **As fast as possible** and **Limit** to **Pentium III, 600 MHz** (`cycles_max=500000`). Some tearing can remain during turns. |
+
+For Sound Blaster audio, match the IRQ in the game's setup program to the emulated card. Neo98 uses IRQ 5 by default.
+
 ## Questions
 
 **How is this different from a virtual machine like 86Box, PCem or UTM?** Those emulate a whole PC and boot Windows on it. Neo98 runs Windows programs directly, as apps on your Mac or Linux desktop, without a virtual PC in between. That makes it fast and lets Windows programs share your desktop, clipboard and files.
