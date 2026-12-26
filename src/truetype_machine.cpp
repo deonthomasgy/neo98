@@ -13,7 +13,8 @@ namespace
 {
 // The layout of the machine. GDI32.DLL keeps its own, so every
 // address in the comments of this port is the address that runs here.
-constexpr U ImageBase = 0xbff20000;
+// These builds share the font thunk interface but have different preferred bases.
+constexpr U Win98Base = 0xbff20000, WinMeBase = 0xbff10000;
 // Thread block and GDT fill one 16 KiB page of the host: under FEXCore a
 // host page with an unmapped guest page in it is closed, and every access to
 // fs:[0] would go through the fault handler.
@@ -604,7 +605,7 @@ U Long(const unsigned char *p) { return Word(p) | Word(p + 2) << 16; }
 // (FF 25). The checksum is that of the interface with these 35 entries, so
 // another one has no known order and is refused.
 constexpr U FontThunkChecksum = 0x000a8e4e;
-bool FindEntries(const unsigned char *image, U size, U text, U text_end)
+bool FindEntries(const unsigned char *image, U size, U base, U text, U text_end)
 {
     static const char name[] = "FdThkConnectionDataSL";
     if (text_end > size || text >= text_end)
@@ -616,15 +617,15 @@ bool FindEntries(const unsigned char *image, U size, U text, U text_end)
     U table = 0;
     for (U i = text; title && i + 17 <= text_end && !table; ++i)
         if (image[i] == 0x68 && Long(image + i + 1) == FontThunkChecksum && image[i + 5] == 0x68 &&
-            Long(image + i + 6) == ImageBase + title && image[i + 10] == 0x68 && image[i + 15] == 0x52 &&
+            Long(image + i + 6) == base + title && image[i + 10] == 0x68 && image[i + 15] == 0x52 &&
             image[i + 16] == 0xe9)
-            table = Long(image + i + 11) - ImageBase;
+            table = Long(image + i + 11) - base;
     if (table < text || table >= text_end || text_end - table < EntryEnd * 4)
         return false;
     for (U n = FileView; n < EntryEnd; ++n)
     {
-        const U stub = Long(image + table + n * 4) - ImageBase;
-        const U end = n + 1 < EntryEnd ? Long(image + table + (n + 1) * 4) - ImageBase : stub + 0x60;
+        const U stub = Long(image + table + n * 4) - base;
+        const U end = n + 1 < EntryEnd ? Long(image + table + (n + 1) * 4) - base : stub + 0x60;
         if (stub < text || end > text_end || stub >= end)
             return false;
         U found = 0;
@@ -641,7 +642,7 @@ bool FindEntries(const unsigned char *image, U size, U text, U text_end)
         }
         if (!found)
             return false;
-        machine.entries[n] = ImageBase + found;
+        machine.entries[n] = base + found;
     }
     return true;
 }
@@ -659,10 +660,12 @@ bool LoadImage()
     }
     bool ok = size > 0x400;
     const U pe = ok ? Long(file + 0x3c) : 0;
-    ok = ok && pe + 0xf8 < size && !memcmp(file + pe, "PE\0\0", 4) && Long(file + pe + 0x34) == ImageBase;
+    ok = ok && pe < size - 0xf8 && !memcmp(file + pe, "PE\0\0", 4);
+    const U base = ok ? Long(file + pe + 0x34) : 0;
+    ok = ok && (base == Win98Base || base == WinMeBase);
     const U sections = ok ? Word(file + pe + 6) : 0, optional = ok ? Word(file + pe + 0x14) : 0;
     const U image_size = ok ? (Long(file + pe + 0x50) + 0xfff) & ~0xfffu : 0;
-    ok = ok && image_size && Map(ImageBase, image_size) && Put(ImageBase, file, Long(file + pe + 0x54));
+    ok = ok && image_size && Map(base, image_size) && Put(base, file, Long(file + pe + 0x54));
     U text = 0, text_end = 0;
     for (U i = 0; ok && i < sections; ++i)
     {
@@ -678,12 +681,12 @@ bool LoadImage()
         if (raw && (offset > size || raw > size - offset || address + raw > image_size))
             ok = false;
         else if (raw)
-            ok = Put(ImageBase + address, file + offset, raw < Long(s + 8) || !Long(s + 8) ? raw : Long(s + 8));
+            ok = Put(base + address, file + offset, raw < Long(s + 8) || !Long(s + 8) ? raw : Long(s + 8));
     }
     if (ok)
     {
         unsigned char *image = static_cast<unsigned char *>(malloc(image_size));
-        const bool found = image && Get(ImageBase, image, image_size) && FindEntries(image, image_size, text, text_end);
+        const bool found = image && Get(base, image, image_size) && FindEntries(image, image_size, base, text, text_end);
         free(image);
         if (!found)
         {
@@ -700,7 +703,7 @@ bool LoadImage()
     for (U d = imports; ok && imports; d += 20)
     {
         unsigned char descriptor[20];
-        if (!Get(ImageBase + d, descriptor, 20))
+        if (!Get(base + d, descriptor, 20))
         {
             ok = false;
             break;
@@ -710,7 +713,7 @@ bool LoadImage()
         const U lookup = Long(descriptor) ? Long(descriptor) : Long(descriptor + 16), iat = Long(descriptor + 16);
         for (U n = 0;; ++n)
         {
-            const U entry = Dword(ImageBase + lookup + n * 4);
+            const U entry = Dword(base + lookup + n * 4);
             if (!entry)
                 break;
             if (machine.import_count == sizeof machine.imports / sizeof *machine.imports)
@@ -722,7 +725,7 @@ bool LoadImage()
             if (entry & 0x80000000u)
                 snprintf(item.name, sizeof item.name, "#%u", entry & 0xffff);
             else
-                CString(ImageBase + entry + 2, item.name, sizeof item.name);
+                CString(base + entry + 2, item.name, sizeof item.name);
             item.arguments = ~0u;
             for (const auto &p : provided)
                 if (!strcmp(p.name, item.name))
@@ -734,14 +737,14 @@ bool LoadImage()
                 stubs[stub + 1] = (unsigned char)(item.arguments * 4);
                 stubs[stub + 2] = 0;
             }
-            SetDword(ImageBase + iat + n * 4, Traps + stub);
+            SetDword(base + iat + n * 4, Traps + stub);
             ++machine.import_count;
         }
     }
     free(file);
     if (!ok)
     {
-        snprintf(machine.failure, sizeof machine.failure, "TrueType machine: GDI32.DLL is not the Win98 image");
+        snprintf(machine.failure, sizeof machine.failure, "TrueType machine: GDI32.DLL is not a supported Windows image");
         return false;
     }
     return Put(Traps, stubs, sizeof stubs);
