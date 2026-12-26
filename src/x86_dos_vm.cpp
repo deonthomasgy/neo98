@@ -204,6 +204,7 @@ struct Application::DosVmState
     bool batch = false;
     bool finished = false, closed = false;
     unsigned exit_code = 0;
+    unsigned alternate_success_code = 0;
     // The picture of the machine as the window shows it: in a window the
     // frame scaled by a whole factor, on the full screen stretched to the
     // screen. `raw` keeps the machine's own pixels so a mode switch of the
@@ -682,6 +683,9 @@ bool Application::StartDosVm(const unsigned char *font, unsigned font_length, co
     // otherwise the program's own.
     char dos_program[260], dos_directory[260], program_directory[260];
     if (!DosVmPath(program, dos_program)) { last_error = 2; Fail("The DOS program's path has no DOS spelling"); return false; }
+    // Blood shareware 1.10 ends its Quit screens with INT 21h AX=4CA4h.
+    // Match the executable the PIF resolved, independent of its title.
+    if (SameText(Leaf(dos_program), "BLOOD.EXE")) d.alternate_success_code = 0xa4;
     if (!DosVmPath(directory, dos_directory)) Directory(dos_program, dos_directory);
     Directory(dos_program, program_directory);
     snprintf(d.launch.directory, sizeof d.launch.directory, "%s", dos_directory);
@@ -3061,7 +3065,10 @@ bool Application::DosVmService(bool modal)
                      d.launch.close_on_exit ? 1u : 0u, message);
             log(text);
         }
-        if (crashed || code)
+        // Keep the DOS return code for the parent and the log. Only skip
+        // the host failure prompt on a known, uneventful program exit.
+        const bool expected_exit = d.screen_written && !message[0] && code == d.alternate_success_code;
+        if (crashed || (code && !expected_exit))
         {
             char error[320];
             snprintf(error, sizeof error, "%s (DOS exit code %u)", message[0] ? message : "DOS program failed", code);
