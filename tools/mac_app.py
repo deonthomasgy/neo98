@@ -63,9 +63,8 @@ SYSTEM_PREFIXES = ('/usr/lib/', '/System/')
 
 
 # --- The icon -------------------------------------------------------------
-# A Win98-grey window with a blue title bar on the teal desktop, "98" in block
-# digits in its client area. Drawn here with rectangles; no artwork of anyone
-# else. Rendered once at 2048 pixels, the sizes of the iconset come from sips.
+# A classic grey window with a green title bar and pixel-art "Me" lettering
+# on an indigo desktop. The iconset sizes come from a single 2048-pixel render.
 
 class Canvas:
     def __init__(self, size):
@@ -116,16 +115,18 @@ class Canvas:
                                + chunk(b'IDAT', zlib.compress(raw, 6)) + chunk(b'IEND', b''))
 
 
-# Seven-segment-like block digits on a 5x7 grid.
-DIGITS = {'9': ('#####', '#...#', '#...#', '#####', '....#', '....#', '#####'),
-          '8': ('#####', '#...#', '#...#', '#####', '#...#', '#...#', '#####')}
+# Pixel lettering on a 5x7 grid, with the lowercase e on the same baseline.
+LETTERS = (
+    ('#...#', '##.##', '#.#.#', '#...#', '#...#', '#...#', '#...#'),
+    ('.....', '.....', '.###.', '#...#', '#####', '#....', '.####'),
+)
 
 
 def draw_icon(path, size=2048):
     c = Canvas(size)
     u = size / 1024
     # The macOS icon shape: 824 of 1024 with a radius of 185.
-    c.rounded(100 * u, 100 * u, 924 * u, 924 * u, 185 * u, (0, 150, 150), (0, 100, 104))
+    c.rounded(100 * u, 100 * u, 924 * u, 924 * u, 185 * u, (81, 99, 194), (34, 38, 105))
     grey, white, dark, black = (192, 192, 192, 255), (255, 255, 255, 255), (128, 128, 128, 255), (0, 0, 0, 255)
     x0, y0, x1, y1 = 212 * u, 262 * u, 812 * u, 762 * u
     b = 10 * u
@@ -134,9 +135,9 @@ def draw_icon(path, size=2048):
     c.rect(x0, y0, x1 - b, y1 - b, white)
     c.rect(x0 + b, y0 + b, x1 - b, y1 - b, dark)
     c.rect(x0 + b, y0 + b, x1 - 2 * b, y1 - 2 * b, grey)
-    # Title bar with the Win98 gradient and three buttons.
+    # Green title bar with the classic three window buttons.
     tx0, ty0, tx1, ty1 = x0 + 3 * b, y0 + 3 * b, x1 - 4 * b, y0 + 3 * b + 72 * u
-    c.gradient_x(tx0, ty0, tx1, ty1, (0, 0, 128), (16, 132, 208))
+    c.gradient_x(tx0, ty0, tx1, ty1, (18, 86, 65), (117, 180, 81))
     side = 52 * u
     for index in range(3):
         bx1 = tx1 - 10 * u - index * (side + 8 * u)
@@ -149,18 +150,18 @@ def draw_icon(path, size=2048):
     c.rect(cx0, cy0, cx1, cy1, white)
     c.rect(cx0, cy0, cx1 - b / 2, cy1 - b / 2, dark)
     c.rect(cx0 + b / 2, cy0 + b / 2, cx1 - b / 2, cy1 - b / 2, white)
-    # "98".
-    cell = 40 * u
+    # "Me".
+    cell = 42 * u
     width = (5 + 1 + 5) * cell
     left = (cx0 + cx1 - width) / 2
     top = (cy0 + cy1 - 7 * cell) / 2
-    for position, digit in enumerate('98'):
-        for row, line in enumerate(DIGITS[digit]):
+    for position, letter in enumerate(LETTERS):
+        for row, line in enumerate(letter):
             for column, mark in enumerate(line):
                 if mark == '#':
                     gx = left + (position * 6 + column) * cell
                     gy = top + row * cell
-                    c.rect(gx, gy, gx + cell + 1, gy + cell + 1, (0, 0, 128, 255))
+                    c.rect(gx, gy, gx + cell + 1, gy + cell + 1, (24, 65, 55, 255))
     c.png(path)
 
 

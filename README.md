@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/icon.png" width="128" alt="Neo98 icon"></p>
+<p align="center"><img src="docs/images/icon.png" width="128" alt="NeoMe icon"></p>
 
 <h1 align="center">Neo98</h1>
 
