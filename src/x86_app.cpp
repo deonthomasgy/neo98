@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Native Windows ABI adapter. New infrastructure, with native USER behavior.
 #include "x86_app.h"
+#include "moto_racer_compat.h"
 #include "win98_nonclient.h"
 #include "win16_machine.h"
 #include "linux_shared_memory.h"
@@ -3901,7 +3902,9 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
     else snprintf(executable_path, sizeof executable_path, "C:\\WINDOWS\\%s", program_name);
     Copy(modules[0].path, executable_path, sizeof modules[0].path);
     command = ShellCommandLine(program_name, command);
-    command_line = String(command ? command : program_name);
+    moto_racer = MotoRacer::Matches(executable_path, exe, length);
+    command_line = moto_racer ? String(MotoRacer::CommandLine(executable_path, command).c_str())
+                              : String(command ? command : program_name);
     if(initial_title) startup_info[3]=String(initial_title);
     crt_data = Allocate(64);
     Write32(crt_data, command_line);
@@ -5101,6 +5104,15 @@ void Application::Run()
         ThreadApi("ExitThread", &result);
         EndThreadStaticTls(current_thread);
         return;
+    }
+    if (!current_thread && moto_racer)
+    {
+        // Use the normal process-owned mode so USER restores the desktop
+        // even if the game exits without releasing DirectDraw.
+        int width, height, depth;
+        User::ScreenMode(width, height, depth);
+        if (depth != 16) ApplyDisplayMode(width, height, 16, 0);
+        if (log) log("Moto Racer compatibility: 16-bit display");
     }
     if (!LockLoader()) return;
     if (!current_thread)

@@ -4734,6 +4734,7 @@ private:
     unsigned next_string = 0;
     int mouse_x = 0, mouse_y = 0;
     bool user_initialized = false;
+    bool moto_racer = false;
     bool drag_accept[256] = {};
     struct ClipboardContext;
     ClipboardContext *clipboard = nullptr;

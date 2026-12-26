@@ -65,7 +65,7 @@ constexpr unsigned DeviceNotInstalled = 306;     // "This device is not installe
 constexpr unsigned InvalidParameter = 11;        // MMSYSERR_INVALPARAM
 
 // The device types and the modes, read out of the string table above.
-constexpr unsigned TypeWaveAudio = 522, TypeSequencer = 523;
+constexpr unsigned TypeCdAudio = 516, TypeWaveAudio = 522, TypeSequencer = 523;
 constexpr unsigned ModeStop = 525, ModePlay = 526, ModePause = 529;
 // The time formats: 0 milliseconds, 8 bytes, 9 samples, 10 tmsf.
 constexpr unsigned FormatMilliseconds = 0, FormatBytes = 8, FormatSamples = 9;
@@ -606,7 +606,8 @@ unsigned Application::MciCommand(unsigned identifier, unsigned message, unsigned
         const char *type = nullptr;
         if ((flags & (OpenType | OpenTypeId)) == (OpenType | OpenTypeId))
         {
-            if (arguments[2] == TypeWaveAudio) type = "waveaudio";
+            if (arguments[2] == TypeCdAudio) type = "cdaudio";
+            else if (arguments[2] == TypeWaveAudio) type = "waveaudio";
             else if (arguments[2] == TypeSequencer) type = "sequencer";
             else return InvalidDeviceName;
         }

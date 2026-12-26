@@ -1080,6 +1080,9 @@ unsigned Application::ChangeDisplaySettings(unsigned devmode, unsigned flags)
 // in lParam.
 unsigned Application::ApplyDisplayMode(int width, int height, int depth, unsigned flags)
 {
+    // Moto Racer rechecks the pixel format whenever DirectDraw restores
+    // the desktop between scenes. Keep temporary modes in High Color.
+    if (moto_racer && !(flags & ChangeUpdateRegistry)) depth = 16;
     if (!User::ScreenModeSupported(width, height, depth)) return ChangeBadMode;
     if (flags & ChangeTest) return ChangeSuccessful;
     // The registry mode belongs to the desktop. Other modes belong to the
