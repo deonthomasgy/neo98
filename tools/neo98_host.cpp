@@ -3142,6 +3142,10 @@ int main(int real_argc, char **real_argv)
     });
     bool held_extended[256] = {};
     auto last_present = std::chrono::steady_clock::now();
+    bool desktop_presented = false;
+    unsigned desktop_serial = 0;
+    auto desktop_present_time = last_present, desktop_still_since = last_present;
+    unsigned long long host_frames = 0, idle_waits = 0, idle_ms = 0;
     // Hang observation: the guest is considered stuck when it has dispatched no
     // API call for HangSeconds while input waits for it or a thread is still
     // runnable. It is shown and reported; nothing reboots by itself.
@@ -5100,11 +5104,11 @@ int main(int real_argc, char **real_argv)
                 next += std::chrono::seconds(1);
                 struct rusage used{};
                 getrusage(RUSAGE_SELF, &used);
-                printf("NEO98 HOST stats t=%.2f presents=%u sound=%llu audible=%llu cpu=%.2f sound_holds=%llu\n",
+                printf("NEO98 HOST stats t=%.2f presents=%u sound=%llu audible=%llu cpu=%.2f sound_holds=%llu frames=%llu idle_waits=%llu idle_ms=%llu\n",
                        std::chrono::duration<double>(std::chrono::steady_clock::now() - host_start).count(), a->HalPresents(),
                        Sound::Shared().RenderedFrames(), Sound::Shared().AudibleFrames(),
                        (double)(used.ru_utime.tv_sec + used.ru_stime.tv_sec) + (used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1e6,
-                       Sound::Shared().StallHolds());
+                       Sound::Shared().StallHolds(), host_frames, idle_waits, idle_ms);
                 fflush(stdout);
 #if defined(__APPLE__)
                 HostMetal::LogStatistics();
@@ -5168,7 +5172,7 @@ int main(int real_argc, char **real_argv)
             static double waiting_since = -1;  // script-independent time the current wait began
             static auto busy_at = std::chrono::steady_clock::now();
             const auto now = std::chrono::steady_clock::now();
-            if (a->SystemRunnable()) busy_at = now;
+            static bool track_idle = false;
             if (!parsed) {
                 parsed = true;
                 if (const char *once = getenv("NEO98_HOST_INPUT_ONCE"); once && *once == '1') host_input_once = true;
@@ -5199,10 +5203,14 @@ int main(int real_argc, char **real_argv)
                         if (s.action == "motion") s.path = value; // optional x,y,dx,dy: a queued SDL sample
                         else if (const size_t at_sign = value.find('@'); at_sign != std::string::npos)
                             s.path = value.substr(at_sign + 1); // X,Y@CLASS|TITLE: from that window's top left
+                        if (s.action == "idle") track_idle = true;
                         steps.push_back(s);
                     }
                 }
             }
+            // The readiness walk touches every guest thread. Only scripts
+            // containing an idle= step need a continuous busy history.
+            if (track_idle && next_step < steps.size() && a->SystemRunnable()) busy_at = now;
             const double real = std::chrono::duration<double>(now - started).count() - HostSaveState::SaveSeconds();
             // No step while a state is being taken or put in: the next one
             // meets the machine as it is afterwards.
@@ -6182,7 +6190,12 @@ int main(int real_argc, char **real_argv)
                               phase, x, y, int(ev.tfinger.pressure * 1024), ev.tfinger.timestamp);
                 break;
             }
+            case SDL_RENDER_TARGETS_RESET:
+            case SDL_RENDER_DEVICE_RESET:
+                desktop_presented = false;
+                break;
             case SDL_WINDOWEVENT:
+                desktop_presented = false;
                 if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST) host_wheel.Reset();
                 if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST) User::TouchCancelAll(true);
                 if (ev.window.event == SDL_WINDOWEVENT_LEAVE) host_pointer(false);
@@ -6421,6 +6434,7 @@ int main(int real_argc, char **real_argv)
                 follow_canvas(view_w, view_h);
             } else if (!text_view) follow_canvas(frame_w, frame_h);
             if (pixels && (frame_w != texture_w || frame_h != texture_h)) {
+                desktop_presented = false;
                 SDL_DestroyTexture(texture);
                 texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, frame_w, frame_h);
                 if (texture) SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
@@ -6428,7 +6442,7 @@ int main(int real_argc, char **real_argv)
                 texture_h = frame_h;
                 if (!texture) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); pixels = nullptr; running = false; }
             }
-            if (pixels) {
+            auto present_frame = [&] {
                 // NEO98_FRAME_LOG=<folder>: every presented frame that differs
                 // from the one before goes there as a 200x150 PPM, with one
                 // FRAMELOG line (time, frame, file). A flicker between two
@@ -6687,9 +6701,21 @@ int main(int real_argc, char **real_argv)
                 const std::vector<VideoArea> video_areas;
                 const bool video_on = false;
 #endif
-                SDL_UpdateTexture(texture, nullptr, video_on ? (const void *)keyed.data()
-                                  : shaped ? (const void *)seamless_picture.data() : (const void *)pixels,
-                                  frame_w * 4);
+                int width = 0, height = 0;
+                unsigned serial = 0;
+                const unsigned *full = User::Overlay(width, height, serial);
+                // USER advances the frame serial for published pixels and cursor
+                // changes. Only the plain desktop can reuse the displayed frame:
+                // video, program modes and host overlays update independently.
+                const bool desktop = !seamless && !overlay_on && !zoomed && !text_view && !User::DisplayPower() &&
+                                     !User::ScreenModeActive() && !User::ExclusiveMode() && !full && !video_on &&
+                                     !machine_paused && !note;
+                const unsigned frame_serial = User::FrameSerial();
+                if (desktop && desktop_presented && frame_serial == desktop_serial &&
+                    now - desktop_present_time < std::chrono::seconds(1)) return;
+                const int upload = SDL_UpdateTexture(texture, nullptr, video_on ? (const void *)keyed.data()
+                                                     : shaped ? (const void *)seamless_picture.data() : (const void *)pixels,
+                                                     frame_w * 4);
                 SDL_SetTextureBlendMode(texture, video_on ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
                 SDL_SetRenderDrawColor(renderer, 0, 0, 0, shaped ? 0 : 255);
                 SDL_RenderClear(renderer);
@@ -6702,9 +6728,6 @@ int main(int real_argc, char **real_argv)
                                       (int)(layout.guest.w * sx), (int)(layout.guest.h * sy)};
                 // The Glide driver picks its resolution by this size.
                 User::SetHostOutput(screen.w, screen.h);
-                int width = 0, height = 0;
-                unsigned serial = 0;
-                const unsigned *full = User::Overlay(width, height, serial);
                 if (full && width > 0 && height > 0) {
                     if (!overlay || width != overlay_width || height != overlay_height) {
                         if (overlay) SDL_DestroyTexture(overlay);
@@ -6859,8 +6882,15 @@ int main(int real_argc, char **real_argv)
                     }
                 }
                 SDL_RenderPresent(renderer);
+                ++host_frames;
+                if (!desktop_presented || desktop_serial != frame_serial) desktop_still_since = now;
+                desktop_presented = desktop && upload == 0;
+                desktop_serial = frame_serial;
+                desktop_present_time = now;
                 pacing.Frame();
-            }
+            };
+            if (pixels) present_frame();
+            else desktop_presented = false;
         }
         // The shell ended on WM_ENDSESSION of an ExitWindowsEx another
         // process runs (DXSETUP's restart): the session end is agreed, so the
@@ -6943,8 +6973,20 @@ int main(int real_argc, char **real_argv)
             }
         } else if (machine_paused) {
             SDL_Delay(10);
-        } else if (!a->SystemRunnable()) {
-            SDL_Delay(2);
+        } else if (running && !a->SystemRunnable()) {
+            // A quiet desktop can sleep until input or the next guest
+            // deadline. Leave SDL events queued for the normal dispatch loop.
+            // Keep short polling for recent interaction, games and animation.
+            const bool quiet = desktop_presented && game_machine_folder.empty() &&
+                now - last_input_time >= std::chrono::milliseconds(200) &&
+                now - desktop_still_since >= std::chrono::milliseconds(100) &&
+                !User::Dirty() && !HostDosVm::Busy();
+            const unsigned delay = quiet ? a->IdleDelayMs(16) : 2;
+            if (delay > 2) {
+                ++idle_waits;
+                idle_ms += delay;
+                SDL_WaitEventTimeout(nullptr, int(delay));
+            } else SDL_Delay(2);
         }
     }
     if (state_job.active) {

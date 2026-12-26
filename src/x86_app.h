@@ -4548,6 +4548,9 @@ public:
     unsigned ThreadEip(unsigned index); // EIP of a thread, live or from its saved context
     // Any thread of this process or of a live descendant is runnable.
     bool SystemRunnable();
+    // After SystemRunnable returns false, bound a longer host wait by the
+    // next deadline of the guest, in milliseconds.
+    unsigned IdleDelayMs(unsigned cap) const;
     bool AnyRunnableExcept(const Application *app, unsigned thread);
     void ComposeIfQuiet();
     bool ComposeQuiet();

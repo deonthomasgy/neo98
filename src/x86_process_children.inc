@@ -42,6 +42,44 @@ const char *Application::FailedChild(unsigned index){
 }
 // The child table is one flat, process-wide list, so no recursion is needed.
 bool Application::SystemRunnable(){if(AnyRunnable())return true;for(auto &c:children)if(c.used&&!c.done&&c.app&&c.app!=this&&c.app->AnyRunnable())return true;return false;}
+unsigned Application::IdleDelayMs(unsigned cap) const
+{
+    constexpr unsigned poll = 2; // The host's normal wait while active.
+    if (cap <= poll) return cap;
+    const auto now = Now();
+    auto limit = [&](unsigned long long due) {
+        if (!due || due >= now + cap * 1000ull) return;
+        // Round up to the host tick. A due but filtered timer must never
+        // make the host spin waiting for its thread to retrieve a message.
+        cap = due <= now + poll * 1000ull ? poll : unsigned((due - now + 999) / 1000);
+    };
+    if (typematic.key) limit(typematic.next);
+    auto visit = [&](const Application &app) {
+        if (app.state == Exited || app.state == Failed || app.debug_stopped) return;
+        // These sources need polling or use an absolute clock. The mere
+        // presence of a network adapter does not mean I/O is pending.
+        if (app.dos_vm || app.NetworkPending() || (app.timers_armed && !app.timers_next_due)) {
+            cap = poll;
+            return;
+        }
+        if (app.timers_armed) limit(app.timers_next_due);
+        for (const auto &t : app.threads) {
+            if (!t.fiber || t.done || t.suspended) continue;
+            if (t.block == 14 || t.block == 15) { cap = poll; return; } // serial port
+            limit(t.deadline); // Sleep, object waits, and the WINMM thread
+            if (cap == poll) return;
+        }
+        for (const auto &timer : app.timers)
+            if (timer.used && !timer.pending && !app.TimerSlotFree(timer))
+                limit(timer.deadline);
+    };
+    visit(*this);
+    for (const auto &c : children) {
+        if (cap == poll) break;
+        if (c.used && !c.done && c.app && c.app != this) visit(*c.app);
+    }
+    return cap;
+}
 // The children that still do the work of this session. A process that called
 // RegisterServiceProcess(0, 1) is none of them: Win98 marks it with bit 8 of
 // its process flags, keeps it out of the task list and lets it outlive the
