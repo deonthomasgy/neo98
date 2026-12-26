@@ -24,7 +24,8 @@
 ; and tries to fetch an instruction at FFFFFFFFh, outside physical memory.
 ;
 ; The exit code: 42 when everything held; 1-3 when the switch to protected
-; mode failed; 4 for the BIOS data area; 10h + 8 * call + register when a register changed (call 0:
+; mode failed; 4 for the BIOS data area, 6 for reflected flags,
+; 10h + 8 * call + register when a register changed (call 0:
 ; 0300h with INT 21h AH=30h, 1: 0301h to a far procedure, 2: 0302h to an
 ; interrupt procedure; register 0-7: EAX EBX ECX EDX ESI EDI EBP ES); 30h +
 ; call when the call failed or real mode did not answer; 40h when a block of
@@ -124,6 +125,7 @@ pm_start:
     cmp byte [mode], 'E'
     je end_with_patterns
     call bios_timer
+    call reflected_flags
     xor bp, bp              ; the number of the call
 .next:
     cmp bp, 3
@@ -135,6 +137,52 @@ pm_start:
     call blocks
     mov ax, 0x4c2a
     int 0x21
+
+; Force the same change of ZF and CF on return from real mode that can
+; occur when IRQ12 interrupts Blood. The interrupted code must see its
+; original flags. A software service must still return its result flags.
+reflected_flags:
+    cli
+%macro check_flags 2
+    mov bl, %1
+    mov ax, 0x0200
+    int 0x31
+    push cx
+    push dx
+    mov cx, [psp]
+    mov dx, clear_flags
+    mov ax, 0x0201
+    int 0x31
+    xor si, si
+    stc
+    int %1
+    pushf
+    pop di
+    pop dx
+    pop cx
+    mov ax, 0x0201
+    int 0x31
+    and di, 0x41
+    cmp di, %2
+    jne .bad
+%endmacro
+    check_flags 0x0d, 0x41
+    check_flags 0x74, 0x41
+    check_flags 0x61, 0
+%unmacro check_flags 2
+    sti
+    ret
+.bad:
+    sti
+    mov ax, 0x4c06
+    int 0x21
+
+clear_flags:
+    push bp
+    mov bp, sp
+    and word [bp + 6], ~0x41
+    pop bp
+    iret
 
 ; A protected-mode client that branched to FFFFFFFFh could leave the
 ; interpreter running on bytes of FFh forever, even after End Task.

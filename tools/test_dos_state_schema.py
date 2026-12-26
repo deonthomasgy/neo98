@@ -26,6 +26,13 @@ class ArchiveIdentity(unittest.TestCase):
     def test_rejects_previous_dpmi_stack_layout(self):
         self.assertNotIn(core.state_identity(), ('99a508310b3e', '0cbb36dc2606'))
 
+    def test_unreviewed_dpmi_changes_change_the_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            helper = Path(folder) / 'dpmi.inc'
+            helper.write_bytes(core.EXTRA['neo98_dpmi.inc'].read_bytes() + b'\nstatic unsigned probe;\n')
+            with patch.dict(core.EXTRA, {'neo98_dpmi.inc': helper}):
+                self.assertNotEqual(core.state_identity(), REVIEWED)
+
     def test_adc_changes_reject_the_previous_archive(self):
         self.assertNotEqual(core.state_identity(), 'bc134fbd7d23')
 

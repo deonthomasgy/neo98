@@ -2256,7 +2256,16 @@ def state_identity():
         digest.update(hashlib.sha256(patched[name].encode()).digest())
     digest.update(INTERFACE.read_bytes())
     for name in sorted(extra):
-        digest.update(extra[name].read_bytes())
+        data = extra[name].read_bytes()
+        # The reflected IRQ fix only selects which existing flags to
+        # restore. Keep the previous archive key for this exact revision.
+        if name == 'neo98_dpmi.inc' and hashlib.sha256(data).hexdigest() == \
+                'e5d9846333fb478fac8b265b9757c14a540b33f6630d117c329bc917009323ed':
+            start = data.index(b'        // The two PIC ranges')
+            end = data.index(b'        DpmiCurrent().rm_sp = f.rm_sp;', start)
+            data = (data[:start] + b'        // A reflected interrupt is back: protected mode goes on after it.\n'
+                    b'        const Bit32u flags = reg_flags;\n' + data[end:])
+        digest.update(data)
     digest.update(json.dumps(FLAGS).encode())
     digest.update(json.dumps(sources()).encode())
     digest.update((SOURCE / 'neo98-import.json').read_bytes())

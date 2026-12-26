@@ -2132,8 +2132,11 @@ Bitu DpmiRmEntry()
         if (f.kind == FrInt21) { DpmiInt21Done(f); return CBRET_NONE; }
         if (f.kind == FrXlat) { DpmiXlatDone(f); return CBRET_NONE; }
         if (f.kind != FrReflect) return CBRET_NONE;
-        // A reflected interrupt is back: protected mode goes on after it.
-        const Bit32u flags = reg_flags;
+        // The two PIC ranges interrupt arbitrary client instructions. In
+        // Blood, IRQ12 can come back from real mode with ZF or CF cleared
+        // between a comparison and its branch. Only services return flags.
+        const bool irq = (f.vector >= 0x08 && f.vector <= 0x0f) || (f.vector >= 0x70 && f.vector <= 0x77);
+        const Bit32u flags = irq ? f.eflags : reg_flags;
         DpmiCurrent().rm_sp = f.rm_sp;
         DpmiRestorePm(f, flags);
         --dpmi.depth;
