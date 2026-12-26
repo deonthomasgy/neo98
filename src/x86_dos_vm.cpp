@@ -19,6 +19,7 @@
 #include "x86_address_space.h"
 #include "jit_memory.h"
 #include "dos_vm.h"
+#include "dos_video_defaults.h"
 #include "x86_state_dos_ui.h"
 #include "win98_pifmgr.h"
 #include "win98_ne_image.h"
@@ -134,6 +135,37 @@ void Directory(const char *path, char (&out)[260])
     if (slash == out + 2 && out[1] == ':') slash[1] = 0;
     else *slash = 0;
 }
+// Read the same CFG the game will see in its working directory. This must
+// happen before the first VESA frame, when the core still accepts defaults.
+const char *VideoDefaults(Files::Session &files, DosVm::Launch &launch, const char *program)
+{
+    using DosVideoDefaults::Game;
+    Game game;
+    if (SameText(program, "DUKE3D.EXE")) game = Game::Duke;
+    else if (SameText(program, "BLOOD.EXE")) game = Game::Blood;
+    else return nullptr;
+
+    char path[260];
+    const size_t length = strlen(launch.directory);
+    if (!length) return nullptr;
+    const int n = snprintf(path, sizeof path, "%s%s%s", launch.directory,
+                           launch.directory[length - 1] == '\\' ? "" : "\\",
+                           game == Game::Duke ? "DUKE3D.CFG" : "BLOOD.CFG");
+    if (n < 0 || (unsigned)n >= sizeof path) return nullptr;
+    unsigned handle = 0, status = 0, size = 0, done = 0;
+    if (files.Open(path, 1, 3, 3, 0x80, handle, status)) return nullptr;
+    const char *option = nullptr;
+    if (!files.Size(handle, size) && size && size <= 0xffdd)
+    {
+        auto *cfg = new unsigned char[size + 3];
+        if (cfg && !files.Read(handle, cfg, size, done) && done == size)
+            option = DosVideoDefaults::Apply(launch, game, cfg, size);
+        delete[] cfg;
+    }
+    files.Close(handle);
+    return option;
+}
+
 // Whether a name is a plain 8.3 name DOS takes as it is.
 bool ShortName(const char *name)
 {
@@ -653,6 +685,12 @@ bool Application::StartDosVm(const unsigned char *font, unsigned font_length, co
     if (!DosVmPath(directory, dos_directory)) Directory(dos_program, dos_directory);
     Directory(dos_program, program_directory);
     snprintf(d.launch.directory, sizeof d.launch.directory, "%s", dos_directory);
+    if (const char *option = VideoDefaults(files, d.launch, Leaf(dos_program)); option && log)
+    {
+        char text[128];
+        snprintf(text, sizeof text, "DOSVM video default %s %s", Leaf(dos_program), option);
+        log(text);
+    }
     const char *invoke = SameText(program_directory, dos_directory) ? Leaf(dos_program) : dos_program;
     if (parameters[0]) snprintf(d.launch.command, sizeof d.launch.command, "%s %s", invoke, parameters);
     else snprintf(d.launch.command, sizeof d.launch.command, "%s", invoke);

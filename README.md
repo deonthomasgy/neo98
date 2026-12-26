@@ -105,14 +105,17 @@ Neo98 is tested with a collection of game demos and shareware releases from the 
 
 ![Star Wars: Rogue Squadron 3D, Midtown Madness, Max Payne, StarCraft, Age of Empires and Hexen II running in Neo98](docs/images/games.jpg)
 
-### DOS games that flicker
+### Automatic DOS video settings
 
-On macOS, open **File → DOS program settings …** and select the game's executable if prompted. Neo98 stores these settings in the game's PIF. Restart the game to apply them.
+When Neo98 starts `BLOOD.EXE` or `DUKE3D.EXE`, it reads `[Screen Setup]` from the game's CFG in the DOS working directory. With the S3 Trio64 adapter and VESA 2.0 (`ScreenMode = 1`), it applies these defaults for that launch.
 
-| Game and resolution | Symptom | Setting to try |
+| Game and resolution | Symptom | Automatic setting |
 | --- | --- | --- |
-| Blood at 1024×768 or 1152×864 | The menu or pitchfork flashes during movement | In **Graphics → Display adapter**, set **Memory** to **4 MB** (`svgamem=4`). |
-| Duke Nukem 3D at 800×600 | Part of the pistol disappears while turning | In **Hardware → Processor**, set **Speed** to **As fast as possible** and **Limit** to **Pentium III, 600 MHz** (`cycles_max=500000`). Some tearing can remain during turns. |
+| Blood at 1024×768 or 1152×864 | The menu or pitchfork flashes during movement | 4 MB of video memory (`svgamem=4`) |
+| Blood at 1280×1024 | The pitchfork and parts of the HUD disappear during turns | 8 MB of video memory (`svgamem=8`) |
+| Duke Nukem 3D at 800×600 | Part of the pistol disappears while turning | CPU limit of 500,000 cycles per millisecond (`cycles_max=500000`). Some tearing can remain during turns. |
+
+These defaults leave the CFG and PIF unchanged. Custom video memory for Blood and custom CPU limits or speeds for Duke take priority. On macOS, use **File → DOS program settings …** to change them and restart the game. For games started from inside a DOS prompt or batch file, set the values manually in **Graphics → Display adapter** or **Hardware → Processor**.
 
 To select 1152×864 in Blood, close the game and set `ScreenMode = 1`, `ScreenWidth = 1152` and `ScreenHeight = 864` in `BLOOD.CFG`. Use the S3 Trio64 adapter with VESA 2.0.
 
